@@ -467,7 +467,7 @@ tr.ir-new td{animation:irflash 2.6s ease-out;} @keyframes irflash{from{backgroun
   <h1>ESCC 病歷摘錄工作台</h1>
   <span class="sp"></span>
   <input id="who" type="hidden"><select id="role" hidden><option value="abstractor">登錄人員</option><option value="physician">醫師</option><option value="auditor">稽核員</option></select>
-  <span class="sync" id="sync"></span><span class="chip" id="chip"></span><span class="buildmark" id="buildmark" title="建置版本（回報問題時請一起提供）">2026-12-06 10:30 d9ee6de nas 77fc1d·3ae239·6d4a84</span><button class="btn" type="button" id="bSwitch" hidden>切換作業</button><button class="btn" type="button" id="bAssign" hidden>分派病人</button><button class="btn" type="button" id="bUsers" hidden>帳號管理</button><button class="btn" type="button" id="bRec" hidden>復原碼</button><button class="btn" type="button" id="bPw">變更密碼</button><button class="btn" type="button" id="bLock">登出</button>
+  <span class="sync" id="sync"></span><span class="chip" id="chip"></span><span class="buildmark" id="buildmark" title="建置版本（回報問題時請一起提供）">2026-12-06 13:35 85330e8 nas 77fc1d·3ae239·6d4a84</span><button class="btn" type="button" id="bSwitch" hidden>切換作業</button><button class="btn" type="button" id="bAssign" hidden>分派病人</button><button class="btn" type="button" id="bUsers" hidden>帳號管理</button><button class="btn" type="button" id="bRec" hidden>復原碼</button><button class="btn" type="button" id="bPw">變更密碼</button><button class="btn" type="button" id="bLock">登出</button>
   <div class="menu" id="menu">
     <button class="btn" type="button" id="bMenu" aria-haspopup="true">資料 ▾</button>
     <div class="dd" role="menu">
@@ -3033,6 +3033,7 @@ var DOCIMPORT=(function(){
     var r=recOf(id),fm=FORM_BY[fmId],inst={_s:1,_uid:uid("i"),_docsrc:fileName||"貼上文字"},core=r.core_abstraction,coreFilled=[],unsure=[],set=0,hits=[];
     if(text)inst._txth=textHash(text);
     parsed.fields.forEach(function(f){var fd=FIELD[f.f];if(!fd)return;
+      if(f.f==="si_phase"||f.f==="rt_intent")return;   /* 2026-12-06 不再依報告字眼猜時間點與放療目的；改由 DEDUP 依日期推定（course.js） */
       if(fd.f===fmId){if(f.v!==""&&f.v!=null){inst[f.f]=f.v;set++;hits.push(hitOf(f));}if(!f.ok)unsure.push(fd.l.replace(/（.*$/,"")+(f.v!==""?"："+esc(String(f.v)):""));}
       else if(fd.f==="core_abstraction"){var cur=core[f.f];var empty=cur==null||cur===""||(Array.isArray(cur)&&!cur.length);if(empty&&f.v!==""&&f.v!=null){core[f.f]=f.v;coreFilled.push(fd.l.replace(/（.*$/,""));hits.push(hitOf(f,1));}}
       else if(fd.f==="registry_prefill"){/* compare only */var pv=DB.pre[id]&&DB.pre[id][f.f];if(pv&&String(pv).replace(/\s+/g,"")!==String(f.v).replace(/\s+/g,""))unsure.push("癌登 "+fd.l+"="+esc(String(pv))+" vs 報告="+esc(String(f.v)));}
@@ -3047,6 +3048,7 @@ var DOCIMPORT=(function(){
     var dupN=dupOf(r[fmId],inst,fmId)||forcedDup||0;if(dupN){var byField=(fmId==="rt_course"&&inst.rt_start)||(fmId==="staging_imaging"&&inst.si_date&&inst.si_modality)||(fmId==="pathology_specimen"&&inst.path_date);unsure.unshift("這位病人已有第 "+dupN+" 筆"+(byField?DUP_WHAT[fmId]:"報告文字內容")+"相同，這一筆可能是重複登錄。確定重複的話，請按這一筆右上角的「刪除」");}
     inst._docnote=unsure;
     r[fmId].push(inst);
+    try{if(typeof DEDUP!=="undefined")DEDUP.sync(id);}catch(e){console.error(e);}   /* 新的一筆立刻依日期推定分類（放療目的、影像時間點） */
     var doc=keep(id,{k:FM_KIND[fmId],fm:fmId,u:inst._uid,via:fileName==="檔案匯入"?"檔案匯入":(fileName&&fileName!=="貼上文字"?"PDF":"貼上文字"),d:docDate,t:text}),skip=doc?"":lastSkip;if(doc)doc.h=hits;
     if(skip)unsure.push("⚠️ "+esc(skip)+"，這一筆無法左右對照原文");   /* 結果視窗關掉後仍看得到 */note(id,FM_KIND[fmId],fmId,inst._uid,hits,doc);
     logChange(fmId,"由"+SRC_FOR[fmId]+"擷取新增第 "+r[fmId].length+" 筆（"+set+" 欄"+(coreFilled.length?"；核心補登帶入 "+coreFilled.join("、"):"")+"）");
@@ -3259,6 +3261,93 @@ var DOCIMPORT=(function(){
   return {fromText:fromText,bar:bar,pdfText:pdfText,pasteAny:pasteAny,pasteAnyText:pasteAnyText,rebaseLabs:rebaseLabs,spineBar:spineBar,indexBox:indexBox,fileToText:fileToText,importFile:importFile,showAny:showAny,hint:hint,HINTS:HINTS,events:events,note:note,STUCK:STUCK,KIND_NAME:KIND_NAME,FM_KIND:FM_KIND,src:{open:openPane,close:closePane,isOpen:function(){return !!PANE;},DOC_MAX:DOC_MAX,REC_MAX:REC_MAX}};
 })();
 
+/* 2026-12-06 療程推定（主持人：「甚麼事件決定了病人療程」）。登錄人員只登事實（哪一天、做了什麼、多少量），分類由這裡依日期先後推定。
+   原則：
+   1. 只看日期與劑量這類事實欄位，不看任何已分類的欄位（放療目的、治療時機、影像時間點彼此不互相依賴），也不看報告上的字眼。
+   2. 錨點：食道切除日（病理檢體類別＝食道切除）、內視鏡切除日、放療起訖與總劑量、用藥起訖、復發／惡化事件日、核心補登的首次療程意圖。
+   3. 推不出來就不給值，並說明缺什麼；不猜。
+   純函式，不碰畫面與資料庫；瀏覽器與 node 共用（測試直接 require）。 */
+var COURSE=(function(){
+  function iso(d){return /^\d{4}-\d{2}-\d{2}$/.test(d||"")?d:"";}
+  function dn(d){d=iso(d);return d?Math.round(Date.UTC(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8,10))/864e5):null;}
+  function anchors(r){
+    var c=r.core_abstraction||{},A={intent:c.first_course_intent||"",surg:null,esd:[],rts:[],lines:[],evs:[]};
+    (r.pathology_specimen||[]).forEach(function(x){var t=dn(x.path_date);if(t===null)return;
+      if(x.path_type==="3"){if(A.surg===null||t<A.surg)A.surg=t;}else if(x.path_type==="2")A.esd.push(t);});
+    (r.rt_course||[]).forEach(function(x){var s=dn(x.rt_start);if(s===null)return;var e=dn(x.rt_end);A.rts.push({x:x,s:s,e:e===null||e<s?s:e,dose:parseFloat(x.rt_dose_total)});});
+    (r.systemic_line||[]).forEach(function(x){var s=dn(x.line_start);if(s===null)return;var e=dn(x.line_end);A.lines.push({x:x,s:s,e:e===null||e<s?s:e});});
+    (r.clin_event||[]).forEach(function(x){var t=dn(x.ev_date);if(t!==null&&["1","2","3","4","5"].indexOf(x.ev_type)>=0)A.evs.push(t);});   /* 新原發癌（6）不算復發／惡化 */
+    A.evs.sort(function(a,b){return a-b;});A.lines.sort(function(a,b){return a.s-b.s;});A.rts.sort(function(a,b){return a.s-b.s;});
+    var all=A.rts.map(function(x){return x.s;}).concat(A.lines.map(function(x){return x.s;}),A.esd);if(A.surg!==null)all.push(A.surg);
+    A.t0=all.length?Math.min.apply(null,all):null;A.rec=A.evs.length?A.evs[0]:null;
+    return A;
+  }
+  function no(why,extra){var o={v:"",why:why};if(extra)for(var k in extra)o[k]=extra[k];return o;}
+  /* 放療目的：1 術前 2 根治性 3 術後 4 緩和 5 救援 */
+  function rtIntent(r,x,A){A=A||anchors(r);var s=dn(x.rt_start);if(s===null)return no("缺放療開始日");var e=dn(x.rt_end);if(e===null||e<s)e=s;
+    if(A.rec!==null&&s>=A.rec)return no("這次放療在復發／惡化事件之後，請依病歷選「緩和」或「救援」");
+    if(A.surg!==null){
+      if(e<A.surg)return A.surg-e<=180?{v:"1",why:"放療結束後 "+(A.surg-e)+" 天有食道切除手術"}:no("放療結束超過半年才手術，請依病歷判斷");
+      if(s>A.surg)return s-A.surg<=180?{v:"3",why:"食道切除手術後 "+(s-A.surg)+" 天開始放療"}:no("手術超過半年後才放療，且之前沒有登復發事件，請依病歷判斷");
+      return no("放療期間與手術日重疊，請核對日期");}
+    if(A.intent==="2")return {v:"4",why:"沒有手術，首次療程意圖為緩和"};
+    if(A.intent==="1"){var dose=parseFloat(x.rt_dose_total);
+      if(!isNaN(dose)&&dose>=50)return {v:"2",why:"沒有手術，首次療程意圖為根治，總劑量 "+dose+" Gy"};
+      return no(isNaN(dose)?"缺總劑量":"總劑量不到 50 Gy 且沒有登食道切除病理：若之後有手術，登了手術病理就會判為「術前」");}
+    return no("沒有手術；請先填核心補登的「首次療程意圖」（根治或緩和）");
+  }
+  /* 治療時機與線別：0＝首次療程（術前／同步／術後…），1、2、3＝緩和第幾線 */
+  function lineSetting(r,x,A){A=A||anchors(r);var s=dn(x.line_start);if(s===null)return no("缺開始日",{no:""});var e=dn(x.line_end);if(e===null||e<s)e=s;
+    var prior=function(from){return A.lines.filter(function(y){return y.x!==x&&y.s<s&&(from===null||y.s>=from);}).length;};
+    if(A.rec!==null&&s>=A.rec){var n=prior(A.rec);return {v:n?"5":"4",no:String(n+1),why:"開始前已有復發／惡化事件"+(n?"，之前已有 "+n+" 條緩和線":"")};}
+    var ov=A.rts.filter(function(y){return s<=y.e+7&&e>=y.s-7;})[0];
+    if(ov){var post=A.surg!==null&&ov.s>A.surg;return {v:post?"7":"2",no:"0",why:"用藥期間與放療期間重疊"+(post?"，且放療在食道切除手術之後":"")};}
+    if(A.intent==="2"){var m=prior(null);return {v:m?"5":"4",no:String(m+1),why:"首次療程意圖為緩和"+(m?"，之前已有 "+m+" 條治療線":"")};}
+    var nextRt=A.rts.filter(function(y){return y.s>e&&y.s-e<=90;})[0];
+    if(nextRt&&(A.surg===null||nextRt.s<A.surg))return {v:"6",no:"0",why:"放療開始前 "+(nextRt.s-e)+" 天結束"};
+    if(A.surg!==null){
+      if(e<A.surg)return A.surg-e<=120?{v:"1",no:"0",why:"用藥結束後 "+(A.surg-e)+" 天有食道切除手術"}:no("用藥結束超過 4 個月才手術，請依病歷判斷",{no:""});
+      if(s>A.surg){var last=A.surg;A.rts.concat(A.lines).forEach(function(y){if(y.x!==x&&y.s<s&&y.e<s&&y.e>last)last=y.e;});
+        return s-last<=120?{v:"3",no:"0",why:"食道切除手術後開始，之前沒有復發／惡化事件"}:no("手術與前一段治療結束超過 4 個月後才用藥，且沒有登復發事件，請依病歷判斷",{no:""});}
+      return no("用藥期間與手術日重疊，請核對日期",{no:""});}
+    var prevRt=A.rts.filter(function(y){return y.e<s&&s-y.e<=90;}).pop();
+    if(prevRt)return {v:"9",no:"0",why:"放療結束後 "+(s-prevRt.e)+" 天開始，之前沒有復發／惡化事件"};
+    return no(A.intent?"資料不足，請依病歷選擇":"請先填核心補登的「首次療程意圖」",{no:""});
+  }
+  /* 影像時間點：1 首次治療前 2 術前治療後再分期 3 復發／惡化時；三者都不是 → out */
+  function imgPhase(r,x,A){A=A||anchors(r);var d=dn(x.si_date);if(d===null)return no("缺檢查日期");
+    if(A.t0===null)return A.intent==="3"?{v:"1",why:"此病人未接受抗癌治療"}:{v:"1",prov:1,why:"還沒有登任何治療，暫定為首次治療前；登了放療、藥物或手術病理後程式會重新判斷"};   /* 影像通常最先登：暫定值會跟著後來登的治療自動更新 */
+    if(d<=A.t0)return {v:"1",why:"檢查日不晚於最早的治療開始日"};
+    if(A.surg!==null&&A.t0<A.surg){var lastPre=A.t0;A.rts.concat(A.lines).forEach(function(y){if(y.s<A.surg&&y.e<A.surg&&y.e>lastPre)lastPre=y.e;});
+      if(d>=lastPre&&d<=A.surg)return {v:"2",why:"在術前治療結束之後、食道切除手術之前"};}
+    var best=null;A.evs.forEach(function(t){var g=d-t;if(g>=-45&&g<=30&&(best===null||Math.abs(g)<Math.abs(best)))best=g;});
+    if(best!==null)return {v:"3",why:best===0?"與復發／惡化事件同一天":"距復發／惡化事件日 "+Math.abs(best)+" 天"+(best<0?"（事件前）":"（事件後）")};
+    return no("不在三種時間點內（首次治療前、術前治療後手術前、復發／惡化事件前後）；依登錄規則這類追蹤報告可不登",{out:1});
+  }
+  function coreFlags(r,A){A=A||anchors(r);var o={};
+    if(A.evs.length)o.recur_status={v:"1",why:"依「復發與事件」：已登 "+A.evs.length+" 筆復發／惡化事件"};
+    if(A.lines.length)o.sys_tx_status={v:"1",why:"依「治療線別」：已登 "+A.lines.length+" 條"};
+    return o;}
+  /* 重複表單一筆的推定：{欄位:{v,why,[out]}}；v 空字串＝推不出來 */
+  function of(r,fmId,x,A){A=A||anchors(r);var o={};
+    if(fmId==="rt_course")o.rt_intent=rtIntent(r,x,A);
+    else if(fmId==="systemic_line"){var L=lineSetting(r,x,A);o.line_setting={v:L.v,why:L.why};o.line_no={v:L.no,why:L.why};}
+    else if(fmId==="staging_imaging")o.si_phase=imgPhase(r,x,A);
+    return o;}
+  /* 整位病人：已登錄的值和推定不同的地方（給橫幅、資料總覽用） */
+  function audit(r){var A=anchors(r),out=[];
+    [["rt_course","放療"],["systemic_line","治療線別"],["staging_imaging","影像"]].forEach(function(fm){(r[fm[0]]||[]).forEach(function(x,i){var o=of(r,fm[0],x,A);
+      Object.keys(o).forEach(function(k){var w=o[k],cv=x[k]==null?"":String(x[k]);
+        if(w.v&&!w.prov&&cv&&cv!==w.v)out.push({fm:fm[0],i:i,f:k,name:fm[1]+"第 "+(i+1)+" 筆",have:cv,want:w.v,why:w.why});
+        else if(w.out&&k==="si_phase")out.push({fm:fm[0],i:i,f:k,name:fm[1]+"第 "+(i+1)+" 筆",have:cv,want:"",why:w.why,out:1});});});});
+    var c=r.core_abstraction||{},cf=coreFlags(r,A);Object.keys(cf).forEach(function(k){var cv=c[k]==null?"":String(c[k]);
+      if(cv!==cf[k].v)out.push({fm:"core_abstraction",i:-1,f:k,name:"核心補登",have:cv,want:cf[k].v,why:cf[k].why});});
+    if(String(c.sys_tx_status||"")==="1"&&!A.lines.length)out.push({fm:"core_abstraction",i:-1,f:"sys_tx_status",name:"核心補登",have:"1",want:"",why:"填「有抗癌藥物治療」，但「治療線別」還沒有任何一筆"});
+    return out;}
+  return {anchors:anchors,rtIntent:rtIntent,lineSetting:lineSetting,imgPhase:imgPhase,coreFlags:coreFlags,of:of,audit:audit,dn:dn};
+})();
+if(typeof module!=="undefined")module.exports=COURSE;
+
 /* 2026-11-28 剔除重複（主持人：「剔除重複 清晰為上」）。同一件事只問一次，其餘由程式依已登錄的資料帶入；欄位與匯出格式不變。
    1. 分期檢查的 CT／PET／EUS「有沒有做＋日期」← 分期影像報告（時間點＝首次治療前）
    2. 放化療細節的同步化療處方 ← 治療線別（治療時機＝同步放化療）；放療是否依計畫完成 ← 放療療程（根治性）
@@ -3270,10 +3359,14 @@ var DEDUP=(function(){
   function emp(v){return v==null||v===""||(Array.isArray(v)&&!v.length);}
   function same(a,b){return JSON.stringify(emp(a)?"":a)===JSON.stringify(emp(b)?"":b);}
   function isVf(v){return VF.test(v);}
-  function want(id,fmId){
-    var r=recOf(id),o={};
+  /* 2026-12-06 療程推定（course.js）：分類只依日期推；已分類的欄位之間不互相依賴。eff＝推得出來用推定值，推不出來才用已登錄的值。 */
+  function eff(r,fmId,x,k,A){var w=COURSE.of(r,fmId,x,A)[k];return w&&w.v&&!(w.prov&&x[k])?w.v:(w&&w.out?"":x[k]);}   /* 暫定值不蓋過已登錄的值 */
+  function want(id,fmId,inst){
+    var r=recOf(id),o={},A=COURSE.anchors(r);
+    if(inst){var cw=COURSE.of(r,fmId,inst,A);Object.keys(cw).forEach(function(k){if(cw[k].v)o[k]={v:cw[k].v,why:cw[k].why};});return o;}
+    if(fmId==="core_abstraction"){var cf=COURSE.coreFlags(r,A);Object.keys(cf).forEach(function(k){o[k]=cf[k];});}
     if(fmId==="staging_workup"){
-      var im=(r.staging_imaging||[]).filter(function(x){return x.si_phase==="1"&&x.si_date;});
+      var im=(r.staging_imaging||[]).filter(function(x){return x.si_date&&eff(r,"staging_imaging",x,"si_phase",A)==="1";});
       [["1","stg_ct","CT"],["2","stg_pet","PET-CT"],["3","stg_eus","EUS"]].forEach(function(m){
         var a=im.filter(function(x){return x.si_modality===m[0];}).map(function(x){return x.si_date;}).sort();if(!a.length)return;
         var why="依「分期影像報告」：治療前 "+m[2]+" "+a.length+" 份"+(a.length>1?"，取最早一份":"");
@@ -3281,11 +3374,11 @@ var DEDUP=(function(){
     }
     if(fmId==="dcrt_detail"){
       var ok={};(FIELD.ccrt_regimen.ch||[]).forEach(function(c){ok[c[0]]=1;});
-      var ln=(r.systemic_line||[]).filter(function(x){return x.line_setting==="2"&&x.line_regimen&&ok[x.line_regimen];})
+      var ln=(r.systemic_line||[]).filter(function(x){return eff(r,"systemic_line",x,"line_setting",A)==="2"&&x.line_regimen&&ok[x.line_regimen];})
         .sort(function(a,b){return (a.line_start||"9")<(b.line_start||"9")?-1:1;})[0];
       if(ln){var w1="依「治療線別」中同步放化療的那一筆";o.ccrt_regimen={v:ln.line_regimen,why:w1};
         if(ln.line_regimen==="other"&&ln.line_regimen_other)o.ccrt_regimen_other={v:ln.line_regimen_other,why:w1};}
-      var rt=(r.rt_course||[]).filter(function(x){return x.rt_intent==="2"&&x.rt_completed;})
+      var rt=(r.rt_course||[]).filter(function(x){return eff(r,"rt_course",x,"rt_intent",A)==="2"&&x.rt_completed;})
         .sort(function(a,b){return (a.rt_start||"9")<(b.rt_start||"9")?-1:1;})[0];
       if(rt)o.ccrt_completed={v:rt.rt_completed,why:"依「放療療程」中根治性的那一筆"};
     }
@@ -3298,11 +3391,10 @@ var DEDUP=(function(){
   }
   function unmark(src,k){if(!src||!src._drv||!Object.prototype.hasOwnProperty.call(src._drv,k))return;if(emp(src[k]))src._drv[k]=0;else{delete src._drv[k];if(!Object.keys(src._drv).length)delete src._drv;}}
   function canWrite(r,src){return MODE()==="main"&&role()==="abstractor"&&!(typeof lockMgr==="function"&&lockMgr())&&!!who()&&!r.sign&&!!src&&src._s!==2;}
-  function sync(id,fmId){
-    var fm=FORM_BY[fmId];if(!fm||fm.rep||id!==cur)return [];
-    var r=recOf(id),src=r[fmId];if(!canWrite(r,src)||!formShown(id,fm))return [];
-    var w=want(id,fmId),d=src._drv||{},ch=[],clr=[],adj={};
-    if(typeof DB!=="undefined"&&DB&&Array.isArray(DB.q))DB.q.forEach(function(q){if(q.sid===id&&q.form===fmId&&!q.inst&&q.decision==="correct"&&q.f)adj[q.f]=1;});
+  function syncOne(id,fm,src,inst,n){
+    var r=recOf(id),fmId=fm.id;if(!canWrite(r,src))return 0;
+    var w=want(id,fmId,inst),d=src._drv||{},ch=[],clr=[],adj={},ik=inst&&typeof instKey==="function"?instKey(inst):"";
+    if(typeof DB!=="undefined"&&DB&&Array.isArray(DB.q))DB.q.forEach(function(q){if(q.sid===id&&q.form===fmId&&(inst?q.inst===ik:!q.inst)&&q.decision==="correct"&&q.f)adj[q.f]=1;});
     Object.keys(d).forEach(function(k){if(w[k])return;
       if(d[k]===1&&!adj[k]&&!emp(src[k])){var fk=FIELD[k];src[k]=(fk&&fk.t==="checkbox")?[]:"";delete src["_raw_"+k];delete src["_bad_"+k];clr.push(fk?fk.l.replace(/（.*$/,""):k);}
       delete d[k];});
@@ -3314,10 +3406,20 @@ var DEDUP=(function(){
       src[k]=w[k].v;d[k]=1;delete src["_bad_"+k];if(f.val==="date_ymd")src["_raw_"+k]=w[k].v;
       ch.push(f.l.replace(/（.*$/,"")+"＝"+valText(f,w[k].v));});
     if(Object.keys(d).length)src._drv=d;else delete src._drv;
-    if(clr.length)logChange(fmId,"程式清除原帶入值（來源已變更）："+clr.join("、"));
-    if(ch.length){if(!src._s)src._s=1;logChange(fmId,"程式依其他表單帶入："+ch.join("、"));}
-    if(clr.length||ch.length)persist();
-    return ch;
+    var tag=inst?"第 "+n+" 筆 ":"";
+    if(clr.length)logChange(fmId,"程式清除原帶入值（來源已變更）："+tag+clr.join("、"));
+    if(ch.length){if(!src._s)src._s=1;logChange(fmId,(inst?"程式依日期推定：":"程式依其他表單帶入：")+tag+ch.join("、"));}
+    return clr.length+ch.length;
+  }
+  /* 整位病人一起重算：分類依賴別張表單的日期（先貼影像、後登治療），只算目前分頁會留下過期的值。順序：重複表單 → 單筆表單（後者讀前者）。 */
+  var ORDER=["rt_course","systemic_line","staging_imaging","core_abstraction","staging_workup","dcrt_detail"];
+  function sync(id){
+    if(id!==cur||typeof COURSE==="undefined")return 0;var r=recOf(id),n=0;
+    ORDER.forEach(function(fmId){var fm=FORM_BY[fmId];if(!fm||!formShown(id,fm))return;
+      if(fm.rep)(r[fmId]||[]).forEach(function(x,i){n+=syncOne(id,fm,x,x,i+1);});else if(r[fmId])n+=syncOne(id,fm,r[fmId],null,0);});
+    if(n)persist();
+    setTimeout(function(){try{bar();}catch(e){console.error(e);}},0);   /* 沒有任何一筆時 paint 不會被叫到，橫幅與裁定說明仍要出現 */
+    return n;
   }
   /* 登錄人員手動改了某欄 → 那一欄從此算人工填的（若刻意清空原帶入欄，記 0 防止重畫時又被自動補回） */
   function edited(fm,inst,f,src){
@@ -3325,11 +3427,12 @@ var DEDUP=(function(){
       if(emp(src[f.v]))src._drv[f.v]=0;
       else{delete src._drv[f.v];if(!Object.keys(src._drv).length)delete src._drv;}
     }
-    if(!fm.rep&&fm.id==="core_abstraction"&&(f.v==="tumor_upper_cm"||f.v==="tumor_lower_cm"))sync(cur,fm.id);
+    if(ANCHOR[f.v]||(!fm.rep&&fm.id==="core_abstraction"&&(f.v==="tumor_upper_cm"||f.v==="tumor_lower_cm")))sync(cur);
   }
+  var ANCHOR={rt_start:1,rt_end:1,rt_dose_total:1,line_start:1,line_end:1,si_date:1,path_date:1,path_type:1,ev_date:1,ev_type:1,first_course_intent:1};
   function css(){
     if(document.getElementById("dedupCss"))return;var st=document.createElement("style");st.id="dedupCss";
-    st.textContent=".drvnote{font-size:.85rem;color:var(--iodine);margin-top:4px}.f.attest>.lab,.f.attest>.in{display:none}.f.attest{display:block}.f.attest>.attn{margin:0;color:var(--soft);font-size:.92rem}";
+    st.textContent=".drvnote{font-size:.85rem;color:var(--iodine);margin-top:4px}.drvnote.cant{color:var(--soft)}#crsbar{margin:0 0 10px;padding:8px 12px;border-left:5px solid var(--iodine);background:var(--iodine-soft);font-size:.95rem}#crsbar ul{margin:4px 0 0;padding-left:1.2em}#crsbar li{margin:2px 0}.f.attest>.lab,.f.attest>.in{display:none}.f.attest{display:block}.f.attest>.attn{margin:0;color:var(--soft);font-size:.92rem}";
     document.head.appendChild(st);
   }
   function paint(box,fm,inst){
@@ -3338,16 +3441,37 @@ var DEDUP=(function(){
       var k=w.dataset.f;if(w.dataset.src||!isVf(k)||w.classList.contains("attest"))return;
       w.classList.add("attest");var p=document.createElement("p");p.className="attn";
       p.textContent="按「標記完成」即表示："+FIELD[k].l.replace(/^已/,"已")+"。";w.appendChild(p);});
-    if(fm.rep||!main)return;
-    var d=src._drv||{},w0=Object.keys(d).length?want(cur,fm.id):{};
+    if(!main||typeof COURSE==="undefined")return;
+    var r=recOf(cur),d=src._drv||{},w0=want(cur,fm.id,fm.rep?inst:null),cw=fm.rep&&inst?COURSE.of(r,fm.id,inst):{};
     $$(".f[data-f]",box).forEach(function(w){
-      var k=w.dataset.f,n=$(".drvnote",w);
-      if(!d[k]||!w0[k]){if(n)n.remove();return;}
-      var v=src[k],opts=$(".opts",w),inp=$(".in > input, .in > select",w);
-      if(opts)$$("button",opts).forEach(function(b){var on=Array.isArray(v)?v.indexOf(b.dataset.v)>=0:b.dataset.v===String(v);b.classList.toggle("on",on);b.setAttribute("aria-pressed",on);});
-      else if(inp&&document.activeElement!==inp&&inp.value!==String(v))inp.value=String(v);
-      if(!n){n=document.createElement("div");n.className="drvnote";var host=$(".in",w);host.insertBefore(n,$(".hint",host));}
-      n.textContent="程式帶入｜"+w0[k].why+"。不對可直接改。";});
+      var k=w.dataset.f,n=$(".drvnote",w);if(w.dataset.src)return;
+      var v=src[k],txt="",cant=false;
+      if(d[k]===1&&w0[k]){
+        var opts=$(".opts",w),inp=$(".in > input, .in > select",w);
+        if(opts)$$("button",opts).forEach(function(b){var on=Array.isArray(v)?v.indexOf(b.dataset.v)>=0:b.dataset.v===String(v);b.classList.toggle("on",on);b.setAttribute("aria-pressed",on);});
+        else if(inp&&document.activeElement!==inp&&inp.value!==String(v))inp.value=String(v);
+        txt=(fm.rep?"程式推定｜":"程式帶入｜")+w0[k].why+"。不對可直接改。";}
+      else if(cw[k]&&!cw[k].v&&!cw[k].out&&emp(v)){txt="程式無法判斷｜"+cw[k].why+"。";cant=true;}   /* 「不在三種時間點內」由檢查提醒顯示，這裡不重複 */
+      if(!txt){if(n)n.remove();return;}
+      if(!n){n=document.createElement("div");var host=$(".in",w);if(!host)return;host.insertBefore(n,$(".hint",host));}
+      n.className="drvnote"+(cant?" cant":"");n.textContent=txt;});
+    bar();
+  }
+  /* 整位病人：已登錄的分類和依日期推定的不同 → 表單上方一條橫幅（已標記完成的那幾筆程式不會改，只能靠這裡提醒）。 */
+  function mism(r){return COURSE.audit(r).filter(function(a){return !a.out&&!(a.f==="line_setting"&&a.have==="8"&&(a.want==="4"||a.want==="5"));});}   /* 維持治療無法從日期判斷，不算不同 */
+  function bar(){
+    var area=$("#formArea");if(!area||!cur||MODE()!=="main")return;var L=mism(recOf(cur)),b=$("#crsbar",area);
+    /* 2026-12-06 主持人裁定：治療後的例行追蹤切片不必登。欄位字典的說明文字（食道的檢體一定要登）未改，先在畫面補這一段。 */
+    var pr=$("#pathrule",area);
+    if(typeof tab!=="undefined"&&tab==="pathology_specimen"){if(!pr){pr=document.createElement("p");pr.id="pathrule";pr.className="drvnote";pr.style.margin="0 0 10px";
+        pr.textContent="主持人裁定（2026-12-06）：要登的是確診切片、內視鏡切除與食道切除檢體，以及驗出腫瘤的檢體（復發、殘存或轉移）。治療後的例行追蹤切片若沒有驗出腫瘤，不必登。下方說明與此不同時，以這一段為準。";
+        area.insertBefore(pr,area.firstChild);}}
+    else if(pr)pr.remove();
+    if(!L.length){if(b)b.remove();return;}
+    if(!b){b=document.createElement("div");b.id="crsbar";area.insertBefore(b,area.firstChild);}
+    var html="<b>已登錄的分類和依日期推定的不同（"+L.length+" 項）</b>。請回病歷核對；確定原本是對的可以不改。<ul>"+L.slice(0,8).map(function(a){var f=FIELD[a.f];
+      return "<li>"+esc(a.name)+"・"+esc(f.l.replace(/（.*$/,""))+"：已登「"+esc(a.have?valText(f,a.have):"未填")+"」"+(a.want?"，推定「"+esc(valText(f,a.want))+"」":"")+"（"+esc(a.why)+"）</li>";}).join("")+(L.length>8?"<li>…另有 "+(L.length-8)+" 項</li>":"")+"</ul>";
+    if(b.innerHTML!==html)b.innerHTML=html;
   }
   /* 標記完成＝確認已逐欄核對：欄位值存成「是」（匯出照舊） */
   function attest(fm,src,inst){
@@ -3355,9 +3479,19 @@ var DEDUP=(function(){
     if(!visible(cur,vf,inst,MODE())||src[vf.v]==="1")return;
     src[vf.v]="1";if(MODE()==="main")logChange(fm.id,vf.l+"：是（標記完成時確認）");
   }
+  if(typeof xcheck==="function"){(function(){var _x=xcheck;xcheck=function(id,fm,inst,forComplete,E,W){_x(id,fm,inst,forComplete,E,W);
+    try{if(typeof COURSE==="undefined"||MODE()!=="main")return;var r=recOf(id);
+      if(fm.rep&&inst){var o=COURSE.of(r,fm.id,inst);Object.keys(o).forEach(function(k){var w=o[k],f=FIELD[k],cv=inst[k]==null?"":String(inst[k]);if(!f)return;
+          if(w.out){W.push({f:k,m:"依日期，這份報告"+w.why});return;}
+          if(!w.v||w.prov||!cv||cv===w.v)return;if(k==="line_setting"&&cv==="8"&&(w.v==="4"||w.v==="5"))return;
+          W.push({f:k,m:"和依日期推定的不同：推定「"+valText(f,w.v)+"」（"+w.why+"）。請回病歷核對"});});
+        if(fm.id==="systemic_line"&&forComplete&&FIELD.line_stop&&visible(id,FIELD.line_stop,inst,"main")&&emp(inst.line_stop))E.push({f:"line_stop",m:"請填停藥原因（還在治療或查不到請選「仍在治療或不明」）"});}
+      if(fm.id==="core_abstraction")COURSE.audit(r).forEach(function(a){if(a.fm!=="core_abstraction")return;var f=FIELD[a.f];
+        W.push({f:a.f,m:a.want?"和其他表單不一致：應為「"+valText(f,a.want)+"」（"+a.why+"）":a.why});});
+    }catch(e){console.error(e);}};})();}
   if(typeof clearHidden==="function"){(function(){var _ch=clearHidden;clearHidden=function(id,fm,src,inst){var out=_ch(id,fm,src,inst);if(out&&out.length&&src&&src._drv){Object.keys(src._drv).forEach(function(k){if(emp(src[k]))delete src._drv[k];});if(!Object.keys(src._drv).length)delete src._drv;}return out;};})();}
   if(typeof importAnswers==="function"){(function(){var _ia=importAnswers;importAnswers=function(text){var r0=_ia(text);try{var dirty=false;(DB.q||[]).forEach(function(q){if(q.decision!=="correct"||!q.f)return;var inst=q.inst&&typeof findInst==="function"?findInst(q):null,src=typeof formSrc==="function"?formSrc(q.sid,q.form,inst,"main"):null;if(src&&src._drv&&src._drv[q.f]===1){unmark(src,q.f);dirty=true;}});if(dirty&&typeof persist==="function")persist(true);}catch(e){console.error(e);}return r0;};})();}
-  return {sync:sync,edited:edited,paint:paint,attest:attest,isVf:isVf,want:want,unmark:unmark};
+  return {sync:sync,edited:edited,paint:paint,attest:attest,isVf:isVf,want:want,unmark:unmark,mism:mism};
 })();
 
 /* 2026-11-13 晚 PI：「時間軸對登錄幫忙不大…改為類似索引，時間軸比較像是放在成品」→ 登錄人員預設看「登錄索引」（收合成一行），
@@ -3876,6 +4010,7 @@ var DSH=(function(){
         else if(fm.rep)((r&&r[x[0]])||[]).forEach(function(inst){o.n++;cnt(o,inst[x[1]]);});
         else if(r&&r[x[0]]&&r[x[0]]._s){o.n++;cnt(o,r[x[0]][x[1]]);}});
       if(r)forms.forEach(function(fm){if(fm.rep)(r[fm.id]||[]).forEach(function(inst){if(inst._s===2)fillOf(id,fm,inst,inst);});else if(r[fm.id]&&r[fm.id]._s===2&&formShown(id,fm))fillOf(id,fm,r[fm.id],null);});
+      row.mm=[];try{if(r&&row.started&&typeof DEDUP!=="undefined"&&DEDUP.mism)row.mm=DEDUP.mism(r);}catch(e){}
       rows.push(row);});
     (DB.q||[]).forEach(function(q){if((q.status==="open"||q.status==="returned")&&ids.indexOf(q.sid)>=0)T.q++;});
     var low=Object.keys(fill).map(function(k){return fill[k];}).filter(function(o){return o.k<o.n;}).sort(function(a,b){return a.k/a.n-b.k/b.n||b.n-a.n;});
@@ -3904,6 +4039,12 @@ var DSH=(function(){
       D.low.slice(0,25).map(function(o){return '<tr><td class="w">'+esc(FIELD[o.f].l.replace(/（.*$/,""))+'</td><td class="l">'+esc(FORM_BY[o.fm].name)+'</td><td>'+o.n+'</td><td>'+o.k+'</td><td>'+pct(o.k,o.n)+'</td></tr>';}).join("")+'</tbody></table></div>'+
       (D.low.length>25?'<p class="soft">另有 '+(D.low.length-25)+' 個欄位未全填，未列出。</p>':""));
     var list=D.rows.filter(function(w){return ALL||w.started;});
+    /* 2026-12-06 已登錄的分類和依日期推定不同（course.js）：已標記完成的程式不會改，列給主持人看 */
+    var MM=D.rows.filter(function(x){return x.mm&&x.mm.length;});
+    h.push('<h3>分類與日期推定不同</h3>');
+    if(!MM.length)h.push('<p class="soft" id="dshMm0">沒有。放療目的、治療時機、影像時間點、復發與用藥狀態，都和依日期推定的一致。</p>');
+    else h.push('<p class="soft">放療目的、治療時機、影像時間點由程式依日期先後推定；下面是登錄值不同的地方，請回病歷判斷哪一邊對。</p><div class="dsh-tw"><table id="dshMm"><thead><tr><th>研究編號</th><th>項數</th><th>內容</th></tr></thead><tbody>'+MM.map(function(x){
+      return '<tr><td><button type="button" class="dsh-lk" data-open="'+esc(x.id)+'">'+esc(x.id)+'</button></td><td>'+x.mm.length+'</td><td>'+x.mm.slice(0,6).map(function(a){var f=FIELD[a.f];return esc(a.name+"・"+f.l.replace(/（.*$/,"")+"：已登「"+(a.have?valText(f,a.have):"未填")+"」"+(a.want?"，推定「"+valText(f,a.want)+"」":"，"+a.why));}).join("<br>")+(x.mm.length>6?"<br>…":"")+'</td></tr>';}).join("")+'</tbody></table></div>');
     h.push('<h3>病人清單</h3><div class="dsh-key"><span>● 完成</span><span>◐ 進行中</span><span>○ 未開始</span><span>– 不適用</span><label><input type="checkbox" id="dshAll"'+(ALL?" checked":"")+'> 也列出還沒開始的病人</label></div>');
     if(!list.length)h.push('<p class="soft">還沒有已開始登錄的病人。</p>');
     else h.push('<div class="dsh-tw"><table id="dshPts"><thead><tr><th>研究編號</th><th>診斷年</th>'+FORMS.map(function(fm){return '<th title="'+esc(fm.name)+'">'+esc(fm.name.slice(0,4))+'</th>';}).join("")+'<th>簽核</th><th>最後編輯</th></tr></thead><tbody>'+
@@ -8555,7 +8696,7 @@ return {onSession:onSession,onLock:onLock,loadFromBackup:loadFromBackup,count:fu
   _t:{planImport:planImport,impScan:impScan,impFactId:impFactId,timelineSvg:timelineSvg,toIso:toIso,isoOk:isoOk,parseDates:parseDates,expandDoses:expandDoses,normDrug:normDrug,list:function(){return LIST;},cur:function(){return CD;},sums:function(){return SUMS;},today:today,TL:IRAE_TL,SC:IRAE_SCHEMA}};
 })();
 
-window.__build="2026-12-06 10:30 d9ee6de nas 77fc1d·3ae239·6d4a84";
+window.__build="2026-12-06 13:35 85330e8 nas 77fc1d·3ae239·6d4a84";
 
 /* ---- 寫入失敗的常駐橫幅（2026-10-10，P0）----
    toast 3.4 秒就不見了，不適合用來講「你的變更沒有存上去」。這支讓各模組把那類訊息改走
