@@ -467,7 +467,7 @@ tr.ir-new td{animation:irflash 2.6s ease-out;} @keyframes irflash{from{backgroun
   <h1>ESCC 病歷摘錄工作台</h1>
   <span class="sp"></span>
   <input id="who" type="hidden"><select id="role" hidden><option value="abstractor">登錄人員</option><option value="physician">醫師</option><option value="auditor">稽核員</option></select>
-  <span class="sync" id="sync"></span><span class="chip" id="chip"></span><span class="buildmark" id="buildmark" title="建置版本（回報問題時請一起提供）">2026-12-09 23:03 4477e3f nas 7d5228·3ae239·6d4a84</span><button class="btn" type="button" id="bSwitch" hidden>切換作業</button><button class="btn" type="button" id="bAssign" hidden>分派病人</button><button class="btn" type="button" id="bUsers" hidden>帳號管理</button><button class="btn" type="button" id="bRec" hidden>復原碼</button><button class="btn" type="button" id="bPw">變更密碼</button><button class="btn" type="button" id="bLock">登出</button>
+  <span class="sync" id="sync"></span><span class="chip" id="chip"></span><span class="buildmark" id="buildmark" title="建置版本（回報問題時請一起提供）">2026-12-09 23:19 5734bd6 nas 7d5228·3ae239·6d4a84</span><button class="btn" type="button" id="bSwitch" hidden>切換作業</button><button class="btn" type="button" id="bAssign" hidden>分派病人</button><button class="btn" type="button" id="bUsers" hidden>帳號管理</button><button class="btn" type="button" id="bRec" hidden>復原碼</button><button class="btn" type="button" id="bPw">變更密碼</button><button class="btn" type="button" id="bLock">登出</button>
   <div class="menu" id="menu">
     <button class="btn" type="button" id="bMenu" aria-haspopup="true">資料 ▾</button>
     <div class="dd" role="menu">
@@ -3289,7 +3289,7 @@ var DOCIMPORT=(function(){
    推不出單一答案但排除得了某些答案時，回傳 among（可能的時間點）；登錄值不在其中就列為不合、也不往下游帶。
    分段登錄的放療不從第一筆結束日起算療效評估；放療目的不判時，它結束後 4–16 週內的影像也不判。 */
 var COURSE=(function(){
-  var VER="2026-12-09.14";
+  var VER="2026-12-09.15";
   function dn(d){if(!/^\d{4}-\d{2}-\d{2}$/.test(d||""))return null;var y=+d.slice(0,4),m=+d.slice(5,7),k=+d.slice(8,10),t=new Date(Date.UTC(y,m-1,k));
     return t.getUTCFullYear()===y&&t.getUTCMonth()===m-1&&t.getUTCDate()===k?Math.round(t.getTime()/864e5):null;}   /* 不存在的日期（2 月 30 日）當成沒填 */
   function anchors(r,dx){
@@ -3439,6 +3439,9 @@ var COURSE=(function(){
     var pre=A.surg!==null&&d<=A.surg?A.rts.concat(A.lines).filter(function(y){return y.s<A.surg;}):[];
     if(pre.length){var p0=Math.min.apply(null,pre.map(function(y){return y.s;}));
       if(A.evs.some(function(t){return t<A.surg;}))return no("手術之前登有復發／惡化（或殘存）事件，這份手術前的影像是再分期還是惡化時的影像，請醫師確認");}
+    /* R-09／R-19／R-27：內視鏡切除後 60 天內、追加治療前、之前沒有事件的影像是初始分期，優先於「接近事件」（切除後才登的殘存或惡化不改變這份影像的性質） */
+    if(A.esd0!==null&&d>A.esd0&&A.esd0===A.t0&&d-A.esd0<=60){var nx0=null;A.rts.concat(A.lines).forEach(function(y){if(y.s>A.esd0&&(nx0===null||y.s<nx0))nx0=y.s;});A.esd.forEach(function(t){if(t>A.esd0&&(nx0===null||t<nx0))nx0=t;});if(A.surg!==null&&A.surg>A.esd0&&(nx0===null||A.surg<nx0))nx0=A.surg;
+      if((nx0===null||d<=nx0)&&!A.evs.some(function(t){return t<=d;}))return {v:"1",r09:1,why:"內視鏡切除後 "+(d-A.esd0)+" 天"+(nx0!==null?"、後續追加治療開始前":"（之後沒有登其他治療）")+"的初始分期影像"};}
     /* 根治性放療後首次療效評估（R-08）。狀態只算一次，接近事件與否都用同一份（R-17：療效評估優先於復發／惡化時）。 */
     var E=evalState(r,x,A,d,evs),c34=best!==null?["3","4"]:["4"];
     if(E.k==="ok"&&A.esd.some(function(t){return t>E.rt.s&&t<d;}))return no("根治性放療之後做過內視鏡切除，這份之後的影像無法由日期判斷時間點，請依病歷選擇");
@@ -3454,7 +3457,6 @@ var COURSE=(function(){
       return {v:"3",why:best===0?"與復發／惡化事件同一天":"距復發／惡化事件日 "+Math.abs(best)+" 天"+(best<0?"（事件前）":"（事件後）")};}
     if(A.esd0!==null&&d>A.esd0){var nx=null;A.rts.concat(A.lines).forEach(function(y){if(y.s>A.esd0&&(nx===null||y.s<nx))nx=y.s;});A.esd.forEach(function(t){if(t>A.esd0&&(nx===null||t<nx))nx=t;});if(A.surg!==null&&A.surg>A.esd0&&(nx===null||A.surg<nx))nx=A.surg;
       var esd2=A.esd.filter(function(t){return t>A.esd0;})[0];if(esd2!==undefined&&d>esd2)return no("這位病人做過不只一次內視鏡切除，這份影像在第二次之後，現有時間點無法由日期判斷，請依病歷選擇");
-      if(A.esd0===A.t0&&(nx===null||d<=nx)&&d-A.esd0<=60&&!evs.some(function(t){return t<=(nx===null?d:nx);}))return {v:"1",r09:1,why:"內視鏡切除後 "+(d-A.esd0)+" 天"+(nx!==null?"、後續追加治療開始前":"（之後沒有登其他治療）")+"的初始分期影像"};   /* R-19（2026-12-09）：之後沒有其他治療時也算 */
       if(nx!==null?d<=nx:d-A.esd0<=90)return no("這份影像在內視鏡切除之後"+(nx!==null?"、後續治療之前":"")+"，現有時間點無法由日期判斷，請依病歷選擇");
       if(A.surg!==null&&d<=A.surg)return no("這位病人先做過內視鏡切除，這份手術前的影像無法由日期判斷時間點，請依病歷選擇");}
     if(pre.length){
@@ -8977,7 +8979,7 @@ return {onSession:onSession,onLock:onLock,loadFromBackup:loadFromBackup,count:fu
   _t:{planImport:planImport,impScan:impScan,impFactId:impFactId,timelineSvg:timelineSvg,toIso:toIso,isoOk:isoOk,parseDates:parseDates,expandDoses:expandDoses,normDrug:normDrug,list:function(){return LIST;},cur:function(){return CD;},sums:function(){return SUMS;},today:today,TL:IRAE_TL,SC:IRAE_SCHEMA}};
 })();
 
-window.__build="2026-12-09 23:03 4477e3f nas 7d5228·3ae239·6d4a84";
+window.__build="2026-12-09 23:19 5734bd6 nas 7d5228·3ae239·6d4a84";
 
 /* ---- 寫入失敗的常駐橫幅（2026-10-10，P0）----
    toast 3.4 秒就不見了，不適合用來講「你的變更沒有存上去」。這支讓各模組把那類訊息改走
