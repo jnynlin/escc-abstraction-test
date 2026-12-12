@@ -467,7 +467,7 @@ tr.ir-new td{animation:irflash 2.6s ease-out;} @keyframes irflash{from{backgroun
   <h1>ESCC 病歷摘錄工作台</h1>
   <span class="sp"></span>
   <input id="who" type="hidden"><select id="role" hidden><option value="abstractor">登錄人員</option><option value="physician">醫師</option><option value="auditor">稽核員</option></select>
-  <span class="sync" id="sync"></span><span class="chip" id="chip"></span><span class="buildmark" id="buildmark" title="建置版本（回報問題時請一起提供）">2026-12-12 06:48 935d6d9 nas 7d5228·3ae239·6d4a84</span><button class="btn" type="button" id="bSwitch" hidden>切換作業</button><button class="btn" type="button" id="bAssign" hidden>分派病人</button><button class="btn" type="button" id="bUsers" hidden>帳號管理</button><button class="btn" type="button" id="bRec" hidden>復原碼</button><button class="btn" type="button" id="bPw">變更密碼</button><button class="btn" type="button" id="bLock">登出</button>
+  <span class="sync" id="sync"></span><span class="chip" id="chip"></span><span class="buildmark" id="buildmark" title="建置版本（回報問題時請一起提供）">2026-12-12 10:33 05d2074 nas 7d5228·3ae239·6d4a84</span><button class="btn" type="button" id="bSwitch" hidden>切換作業</button><button class="btn" type="button" id="bAssign" hidden>分派病人</button><button class="btn" type="button" id="bUsers" hidden>帳號管理</button><button class="btn" type="button" id="bRec" hidden>復原碼</button><button class="btn" type="button" id="bPw">變更密碼</button><button class="btn" type="button" id="bLock">登出</button>
   <div class="menu" id="menu">
     <button class="btn" type="button" id="bMenu" aria-haspopup="true">資料 ▾</button>
     <div class="dd" role="menu">
@@ -2927,6 +2927,10 @@ var DOCIMPORT=(function(){
       var list=r.srcdocs=r.srcdocs||[],same=null;if(!m.u)list.forEach(function(x){if(!x.u&&x.k===m.k&&x.t===t)same=x;});
       if(same){same.at=stamp();same.by=who();if(m.unparsed)same.unparsed=1;lastReused=1;return same;}   /* 同一份無掛載原文重貼：沿用，不重複存 */
       var d={id:uid("d"),at:stamp(),by:who(),k:m.k,fm:m.fm,u:m.u||"",via:m.via||"貼上文字",d:m.d||"",t:t,h:[]};if(m.unparsed)d.unparsed=1;list.push(d);return d;}catch(e){console.error(e);lastSkip="原文沒有保存";return null;}}
+  /* 某份檢驗表原文帶來的檢驗值：有標記的看標記；舊版沒有標記的，只有在這是最後一份檢驗表原文時才算它的 */
+  function labRowsOf(r,d){if(!r||!r.labs||!r.labs.rows||!d)return [];var others=(r.srcdocs||[]).some(function(x){return x.k==="labs"&&x.id!==d.id;});
+    return r.labs.rows.filter(function(x){return x&&(x.s===d.id||(!x.s&&!others));});}
+  function labDropDoc(r,d){var gone=labRowsOf(r,d);if(!gone.length)return 0;r.labs.rows=r.labs.rows.filter(function(x){return gone.indexOf(x)<0;});var ds={};r.labs.rows.forEach(function(x){if(x&&x.d)ds[x.d]=1;});r.labs.dates=Object.keys(ds).sort();return gone.length;}
   function unkeep(id,d){if(!d)return;var r=recOf(id);if(!r.srcdocs)return;if(d.h&&d.h.length)return;r.srcdocs=r.srcdocs.filter(function(x){return x!==d;});}
   function keptMsg(o){return o&&o.doc?"\n\n原文已加密保存，關掉視窗後顯示在左邊供對照。":(o&&o.skip?"\n\n⚠️ "+o.skip+"；欄位已照常帶入。":"");}
   /* 那一筆被刪掉時，它的原文一起清掉。掛在 persist 前：跟著同一次儲存寫出去，不會因為只是看一眼就多寫一次。 */
@@ -2979,7 +2983,9 @@ var DOCIMPORT=(function(){
       var n=paint($("#spTxt",p),d);
       $("#spMeta",p).textContent=String(d.at)+" 由 "+(d.by||"（未填姓名）")+(d.via==="貼上文字"?" 貼入":" 匯入（"+d.via+"）")+"，加密保存在這位病人的紀錄裡。"+(d.unparsed?"狀態：程式讀不懂（系統讀不出治療日期與劑量，未自動新增紀錄；請按「＋ 新增一筆」對照原文手動登錄）。":(n?"標色的地方是系統讀到並帶入欄位的字句（"+n+" 欄），點一下會跳到右邊那一欄；沒標色的欄位請直接在原文中找。":"這份原文沒有標色（系統沒有記下讀到的字句）。"));
       $("#spDel",p).onclick=function(){if(!needWho())return;var r=recOf(cur);if(r.sign&&!lockMgr()){toast("這位病人已由醫師簽核，只有主持人可以刪除原文");return;}
-        ask("刪除這份保存的原文？\n\n"+docLabel(d)+"\n\n已帶入的欄位不受影響；刪除後無法復原。").then(function(ok){if(!ok)return;var r2=recOf(cur);r2.srcdocs=(r2.srcdocs||[]).filter(function(x){return x.id!==d.id;});
+        var nLab=d.k==="labs"?labRowsOf(r,d).length:0;
+        ask("刪除這份保存的原文？\n\n"+docLabel(d)+"\n\n"+(nLab?"這份檢驗表保存的 "+nLab+" 個檢驗值會一併移除。已帶入核心補登的基礎檢驗值不會自動清除；如果這份是貼錯的，請到核心補登把帶入的值清空，再貼正確的檢驗表。":"已帶入的欄位不受影響；")+"刪除後無法復原。").then(function(ok){if(!ok)return;var r2=recOf(cur);r2.srcdocs=(r2.srcdocs||[]).filter(function(x){return x.id!==d.id;});
+          if(d.k==="labs"){var nGone=labDropDoc(r2,d);if(nGone)logChange("core_abstraction","刪除檢驗表原文：一併移除保存的 "+nGone+" 個檢驗值（剩 "+r2.labs.rows.length+" 個）");}
           logChange(d.fm,"刪除保存的原文（"+KIND_NAME[d.k]+"，"+d.at+" 存入）");if(typeof SEC!=="undefined"&&SEC.secLog)SEC.secLog("刪除原文 "+d.k+" "+cur);persist(true);closePane();renderForm();});};
       p.scrollTop=0;if(hf)focusMark(hf);}catch(e){console.error(e);}}
   function chip(lab,d,h,curv){if(!lab||$(".srcchip",lab))return;var b=document.createElement("button"),chg=h.v!==undefined&&String(curv==null?"":curv)!==h.v;b.type="button";b.className="srcchip"+(chg?" chg":"");
@@ -3014,48 +3020,59 @@ var DOCIMPORT=(function(){
     if(pw==="8")return dx?{k:"dx",dx:dx,src:"registry"}:{k:"earliest",noDx:1,src:"registry"};
     if(/^[1-7]$/.test(pw))return {k:"hold",src:"registry"};
     return {k:"earliest"};}
-  function labTarget(r,id){if(!r||!r.labs||!r.labs.rows)return null;var an=labAnchor(r,id),byDx=r.labs.mode==="no_tx_dx"||r.labs.mode==="no_tx_none";
+  /* W-48：基礎值原本取用的那一天已不在保存的檢驗值裡（那份檢驗表原文被刪掉了）而程式帶入的值還在 → 依目前的基準提供改帶入或清除；一律由人按 */
+  function labTarget(r,id){var tg=labTarget0(r,id);if(tg)return tg;var L=r&&r.labs;if(!L||!L.rows||!L.base||L.rows.some(function(x){return x&&x.d===L.base;}))return null;
+    var an=labAnchor(r,id),t0=an.k==="tx"?an.t0:"",sel;
+    if(an.k==="hold")sel={fields:[],base:"",before:"",mode:"hold",warn:[],diffDates:[]};
+    else{sel=DOCP.selectLabs(L.rows,an.k==="tx"?{before:t0}:an.k==="dx"?{around:an.dx}:{});if(!sel.base)sel={fields:[],base:"",before:t0,mode:sel.mode==="no_tx_none"?"no_tx_none":"empty",warn:[],diffDates:[]};}
+    return {sel:sel,t0:t0,dx:an.k==="dx"?an.dx:"",why:"orphan",src:an.src||""};}
+  function labTarget0(r,id){if(!r||!r.labs||!r.labs.rows)return null;var an=labAnchor(r,id),byDx=r.labs.mode==="no_tx_dx"||r.labs.mode==="no_tx_none",byTx=r.labs.mode==="pre_tx",
+        stale=byTx||r.labs.mode==="after_tx_fallback"||r.labs.mode==="after_tx_none";   /* stale＝先前依某個治療日帶入（或清除）的 */
     if(an.k==="tx"){var t0=an.t0,s1=DOCP.selectLabs(r.labs.rows,{before:t0});if(s1.mode==="pre_tx"&&s1.base)return {sel:s1,t0:t0,dx:"",why:"tx",src:""};
       /* 先前依診斷日帶入，後來登了治療日，而檢驗表裡沒有治療前的檢驗 → 現有的值都是治療後的，提供清除 */
       if(r.labs.mode==="hold"&&s1.base)return {sel:s1,t0:t0,dx:"",why:"txlate",src:""};   /* 先前暫不帶入，登了治療日卻沒有治療前的檢驗 → 比照直接貼上：暫取最早一次，並說明都在治療開始之後 */
-      return byDx?{sel:{fields:[],base:"",before:t0,mode:"after_tx_none",warn:[],diffDates:[]},t0:t0,dx:"",why:"txnone",src:""}:null;}
+      return byDx||byTx?{sel:{fields:[],base:"",before:t0,mode:"after_tx_none",warn:[],diffDates:[]},t0:t0,dx:"",why:"txnone",src:""}:null;}   /* byTx：原本有治療前的檢驗，治療日後來改到所有檢驗之前 */
     if(an.k==="dx"){var s2=DOCP.selectLabs(r.labs.rows,{around:an.dx});return s2.mode==="no_tx_dx"||s2.mode==="no_tx_none"?{sel:s2,t0:"",dx:an.dx,why:"dx",src:an.src}:null;}
-    var held=r.labs.mode==="hold";if(!byDx&&!held)return null;   /* 以下只處理「先前依診斷日帶入、現在已不算未治療」與「先前暫不帶入、現在已沒有理由等」；其餘暫定值不動 */
-    if(an.k==="hold")return byDx?{sel:{fields:[],base:"",before:"",mode:"hold",warn:[],diffDates:[]},t0:"",dx:"",why:"hold",src:an.src}:null;
-    var s0=DOCP.selectLabs(r.labs.rows,{});return s0.base?{sel:s0,t0:"",dx:"",why:held?"fill":"back",src:""}:null;}
+    var held=r.labs.mode==="hold";if(!byDx&&!held&&!stale)return null;   /* 以下只處理「先前依診斷日帶入、現在已不算未治療」與「先前暫不帶入、現在已沒有理由等」；其餘暫定值不動 */
+    if(an.k==="hold")return byDx||stale?{sel:{fields:[],base:"",before:"",mode:"hold",warn:[],diffDates:[]},t0:"",dx:"",why:"hold",src:an.src}:null;
+    var s0=DOCP.selectLabs(r.labs.rows,{});return s0.base?{sel:s0,t0:"",dx:"",why:held?"fill":stale?"txgone":"back",src:""}:null;}   /* txgone：登錄的治療開始日已不在 */
   /* 重帶會動到哪些欄位（不改資料）：upd＝會換成新值、clr＝會被清掉、kept＝人工填寫或改過所以不動；dateOwned＝基礎檢驗日目前是程式帶入的（或空白） */
-  function labPlan(r,sel){var prev=prevLabAuto(r),c=r.core_abstraction||{},own=Object.prototype.hasOwnProperty,byK={},o={upd:0,clr:0,kept:0,dateOwned:false};
+  function labPlan(r,sel,emptied){var prev=prevLabAuto(r),c=r.core_abstraction||{},own=Object.prototype.hasOwnProperty,byK={},o={upd:0,clr:0,kept:0,dateOwned:false};
     (sel.fields||[]).forEach(function(f){var fd=FIELD[f.f];if(fd&&fd.f==="core_abstraction")byK[f.f]=f;});
     (BYFORM.core_abstraction||[]).forEach(function(fd){if(!/^lab_/.test(fd.v)||!isData(fd))return;var k=fd.v,had=own.call(prev,k),curV=c[k]==null?"":String(c[k]),nf=byK[k];
+      if(emptied&&had&&curV===""){if(nf)o.upd++;return;}   /* 原文被刪之後，登錄人員照指示手動清空的程式帶入欄位：可以重新帶入 */
+      if(k==="lab_date"&&curV!==""&&(had?curV!==String(prev[k]):true)&&nf&&String(nf.v)!==curV){o.upd++;o.dateFrom=curV;o.dateTo=String(nf.v);return;}   /* 人工填的日期：按了按鈕就一起換，否則日期和數值會是不同天 */
       if(had){if(curV===String(prev[k])){if(nf){if(String(nf.v)!==curV)o.upd++;}else if(curV!=="")o.clr++;}else o.kept++;}
       else if(curV===""){if(nf)o.upd++;}else o.kept++;});
     var d=c.lab_date==null?"":String(c.lab_date);o.dateOwned=d===""||(own.call(prev,"lab_date")&&d===String(prev.lab_date));return o;}
   function labAutoLeft(r){var p=prevLabAuto(r),c=r.core_abstraction||{};return Object.keys(p).some(function(k){return c[k]!=null&&String(c[k])!==""&&String(c[k])===String(p[k]);});}
   /* 核心補登要不要出現「改帶入／清除」提示列。回傳 null＝不出現。存下來的 r.labs.mode/base/before/around 代表「核心欄位目前是依什麼帶入的」。 */
-  function labBarState(r,id){if(!r||r.sign||!r.labs||!r.labs.rows||!r.labs.rows.length||typeof DOCP.selectLabs!=="function"||typeof firstTxDate!=="function")return null;
-    var c=r.core_abstraction||{};if(c._s===2)return null;var tg=labTarget(r,id);if(!tg)return null;var t0=tg.t0,sel=tg.sel,curD=c.lab_date||"",L=r.labs,byDx=L.mode==="no_tx_dx"||L.mode==="no_tx_none";
+  function labBarState(r,id){if(!r||r.sign||!r.labs||!r.labs.rows||(!r.labs.rows.length&&!r.labs.base)||typeof DOCP.selectLabs!=="function"||typeof firstTxDate!=="function")return null;
+    var c=r.core_abstraction||{};if(c._s===2)return null;var tg=labTarget(r,id);if(!tg)return null;var t0=tg.t0,sel=tg.sel,curD=c.lab_date||"",L=r.labs,byDx=L.mode==="no_tx_dx"||L.mode==="no_tx_none",org=byDx?"先前依診斷日帶入的":"先前依治療日"+(L.before?" "+L.before+" ":"")+"帶入的";
     if(L.mode===sel.mode&&(L.base||"")===(sel.base||"")&&(L.before||"")===t0&&(L.around||"")===(tg.dx||""))return null;   /* 已經是依這個基準帶入的 */
-    var plan=labPlan(r,sel);
+    var plan=labPlan(r,sel,tg.why==="orphan");
+    if(tg.why==="orphan"&&sel.base&&!plan.clr&&plan.upd-(plan.dateFrom?1:0)<=0)return null;   /* 原文刪掉後登錄人員自己填了數值與日期：沒有程式能補的，不提示 */
     if(tg.why==="tx"&&!byDx&&L.mode!=="hold"&&curD===sel.base&&!plan.upd&&!plan.clr)return null;   /* 原本的行為：日期已經對了就不提示；但其他欄若混有治療後的值（會被換掉或清掉）仍要提示 */
-    if((tg.why==="back"||tg.why==="fill")&&curD===sel.base&&!plan.upd&&!plan.clr)return null;
+    if((tg.why==="back"||tg.why==="fill"||tg.why==="txgone")&&curD===sel.base&&!plan.upd&&!plan.clr)return null;
     if(!sel.base&&!labAutoLeft(r))return null;                                                                               /* 要清除，但已沒有程式帶入的值 */
     var head=tg.src==="registry"?"癌登記載這位病人未接受抗癌治療（暫定；首次療程意圖尚未選為未治療）":"首次療程意圖為「完全未接受抗癌治療」";
     var go=sel.base?"改帶入 "+sel.base+" 的基礎檢驗值":"清除程式帶入的基礎檢驗值";
-    var mk=function(cur1){return tg.why==="tx"?"已登錄最早治療開始日 "+t0+"；檢驗累積表內治療前最近的一次是 "+sel.base+cur1+"。":
+    var mk=function(cur1){return tg.why==="orphan"?"基礎檢驗值原本取自 "+L.base+" 的檢驗，但那份檢驗表的原文已刪除，保存的檢驗值裡已沒有這一天"+cur1+"。"+(sel.base?"目前保存的檢驗中，依現在的登錄內容應取 "+sel.base+"。":"目前沒有可以取用的檢驗值；如果那份是貼錯的，請清除後再貼正確的檢驗表。"):tg.why==="tx"?"已登錄最早治療開始日 "+t0+"；檢驗累積表內治療前最近的一次是 "+sel.base+cur1+"。":
       tg.why==="txlate"?"已登錄最早治療開始日 "+t0+"，但檢驗累積表裡的檢驗都在治療開始之後；基礎值暫取最早一次 "+sel.base+cur1+"，請核對病歷是否有治療前的檢驗。":
-      tg.why==="txnone"?"已登錄最早治療開始日 "+t0+"，但檢驗累積表裡沒有治療前的檢驗；目前的基礎值是先前依診斷日帶入的，屬於治療開始之後"+cur1+"。":
+      tg.why==="txnone"?"已登錄最早治療開始日 "+t0+"，但檢驗累積表裡沒有治療前的檢驗；目前的基礎值是"+org+"，屬於治療開始之後"+cur1+"。":
+      tg.why==="txgone"?"已沒有登錄任何治療開始日；目前的基礎值是"+org+cur1+"。沒有治療與否的依據時，暫取檢驗累積表最早一次 "+sel.base+"。":
       tg.why==="back"?"這位病人已不再判定為未接受治療（首次療程意圖或癌登治療路徑已改變）；目前的基礎值是先前依診斷日帶入的"+cur1+"。尚未登錄治療開始日時，暫取檢驗累積表最早一次 "+sel.base+"。":
       tg.why==="fill"?"尚未登錄治療開始日，也沒有治療與否的依據；基礎值暫取檢驗累積表最早一次 "+sel.base+cur1+"。":
-      tg.why==="hold"?(tg.src==="registry"?"癌登記載這位病人有接受治療":"首次療程意圖已選為根治或緩和")+"，但還沒有登錄治療開始日；目前的基礎值是先前依診斷日帶入的"+cur1+"，不能當治療前基礎值。登錄治療日期後會自動帶入治療前最近的一次。":
+      tg.why==="hold"?(tg.src==="registry"?"癌登記載這位病人有接受治療":"首次療程意圖已選為根治或緩和")+"，但還沒有登錄治療開始日；目前的基礎值是"+org+cur1+"，不能當治療前基礎值。登錄治療日期後會自動帶入治療前最近的一次。":
       sel.base?head+"；基礎值依規定取診斷日 "+tg.dx+" 前後 30 天內最近的一次 "+sel.base+cur1+"。":
-      head+"；診斷日 "+tg.dx+" 前後 30 天內沒有檢驗值，依規定基礎值留空"+cur1+"。";},cnt="按下後會"+[plan.upd?"更新 "+plan.upd+" 欄":"",plan.clr?"清除 "+plan.clr+" 欄":""].filter(Boolean).join("、")+(plan.kept?"；人工填寫或修改過的 "+plan.kept+" 欄不動":"")+"。",
+      head+"；診斷日 "+tg.dx+" 前後 30 天內沒有檢驗值，依規定基礎值留空"+cur1+"。";},cnt="按下後會"+[plan.upd?"更新 "+plan.upd+" 欄":"",plan.clr?"清除 "+plan.clr+" 欄":""].filter(Boolean).join("、")+(plan.dateFrom?"（基礎檢驗日會從人工填寫的 "+plan.dateFrom+" 改成 "+plan.dateTo+"）":"")+(plan.kept?"；人工填寫或修改過的 "+plan.kept+" 欄不動"+(sel.base?"，請核對是否為 "+sel.base+" 當天的數值":""):"")+"。",
       msg=mk(curD?"（目前為 "+curD+"）":"")+(plan.upd||plan.clr?cnt:"");
     return {why:tg.why,src:tg.src||"",base:sel.base||"",msg:msg,note:mk(""),go:go,plan:plan};}
   /* 自動重算（R-28）：只在登錄人員身分、核心補登未完成、未簽核時；只自動「改帶入」，清除仍要人按（R-30）。人工改過的欄位 rebaseLabs 本來就不動。 */
   function labAutoOk(r){try{return typeof MODE==="function"&&MODE()==="main"&&typeof role==="function"&&role()==="abstractor"&&!(typeof lockMgr==="function"&&lockMgr())&&!!who()&&!!r&&!r.sign&&(r.core_abstraction||{})._s!==2;}catch(e){return false;}}
   var labAutoBusy=0;
   /* 可以不經按鈕直接做的只有「全部是換成新值」：不清掉任何欄（R-30 要人按）、基礎檢驗日本身是程式帶入的（人工填的日期不配上別天的數值）、不會清掉東西 */
-  function labAutoDue(r,id){var st=labBarState(r,id);return st&&st.base&&labAutoOk(r)&&st.plan&&st.plan.clr===0&&st.plan.dateOwned?st:null;}   /* 沒有欄位會變時只更新「依什麼基準」的記錄，不留說明 */
+  function labAutoDue(r,id){var st=labBarState(r,id);return st&&st.base&&labAutoOk(r)&&st.plan&&st.plan.clr===0&&st.plan.kept===0&&st.plan.dateOwned&&st.why!=="txlate"&&st.why!=="txgone"&&st.why!=="orphan"?st:null;}   /* 2026-12-12 主持人同意：有人工改過的欄位、或要帶入的是治療後的暫代值（txlate）、或治療日被拿掉（txgone）時，一律由人按 */   /* 沒有欄位會變時只更新「依什麼基準」的記錄，不留說明 */
   function labAuto(r,id){if(labAutoBusy)return null;var st=labAutoDue(r,id);if(!st)return null;labAutoBusy=1;
     try{var was=(r.core_abstraction||{}).lab_date||"",rb=rebaseLabs(id,1);if(rb&&rb.chg)r.labs.last={at:stamp(),msg:"基礎檢驗值已自動更新"+(was&&was!==rb.base?"（原為 "+was+"）":"")+"。"+st.note};return rb;}finally{labAutoBusy=0;}}
   function labRebaseBar(area,r){if(auditMode()||!SEC.can("docin"))return;var st=labBarState(r,cur);
@@ -3069,13 +3086,15 @@ var DOCIMPORT=(function(){
     bar.innerHTML='<span>'+esc(st.msg)+'</span><button class="btn mini" type="button" id="bLabRebase">'+esc(st.go)+'</button>';
     ld.parentNode.insertBefore(bar,ld);$("#bLabRebase",bar).onclick=function(){rebaseLabs(cur);};}
   function rebaseLabs(id,auto){if(!auto&&!needWho())return null;var r=recOf(id),c=r.core_abstraction;if(!r.labs||!r.labs.rows||r.sign||c._s===2||typeof DOCP.selectLabs!=="function"||typeof firstTxDate!=="function")return null;
-    var tg=labTarget(r,id);if(!tg)return null;var t0=tg.t0,sel=tg.sel;
+    var tg=labTarget(r,id);if(!tg)return null;var t0=tg.t0,sel=tg.sel,base0=r.labs.base||"";
     var prev=prevLabAuto(r),hasOwn=Object.prototype.hasOwnProperty,byK={},nextAuto={},hs=[],keys=[],kept=[],cleared=0,chg=0;
     sel.fields.forEach(function(f){var fd=FIELD[f.f];if(fd&&fd.f==="core_abstraction")byK[f.f]=f;});
     var dl=null,oldH={};(r.srcdocs||[]).forEach(function(d){if(d.k==="labs")dl=d;});
     if(dl&&dl.h)dl.h.forEach(function(h){if(h&&h.f)oldH[h.f]=h;});
     (BYFORM.core_abstraction||[]).forEach(function(fd){if(!/^lab_/.test(fd.v)||!isData(fd))return;
       var k=fd.v,had=hasOwn.call(prev,k),curV=c[k]==null?"":String(c[k]),nf=byK[k];
+      if(tg.why==="orphan"&&had&&curV===""){if(nf){chg++;c[k]=nf.v;if(fd.val==="date_ymd")c["_raw_"+k]=nf.v;delete c["_bad_"+k];nextAuto[k]=String(nf.v);keys.push(k);hs.push(hitOf(nf));}return;}
+      if(k==="lab_date"&&!auto&&curV!==""&&(had?curV!==String(prev[k]):true)&&nf&&String(nf.v)!==curV){chg++;c[k]=nf.v;c["_raw_"+k]=nf.v;delete c["_bad_"+k];nextAuto[k]=String(nf.v);keys.push(k);hs.push(hitOf(nf));return;}
       if(had){
         if(curV===String(prev[k])){
           if(nf){if(String(nf.v)!==curV)chg++;c[k]=nf.v;if(fd.val==="date_ymd")c["_raw_"+k]=nf.v;delete c["_bad_"+k];nextAuto[k]=String(nf.v);keys.push(k);hs.push(hitOf(nf));}
@@ -3089,9 +3108,9 @@ var DOCIMPORT=(function(){
     if(dl)dl.h=hs;
     var imp=null;(r.imports||[]).forEach(function(ev){if(ev.k==="labs"&&ev.fm==="core_abstraction")imp=ev;});
     if(imp){if(!auto){imp.at=stamp();imp.by=who();}imp.h=hs.map(function(h){var o={f:h.f};if(h.v!==undefined)o.v=h.v;return o;});}else if(hs.length)note(id,"labs","core_abstraction","",hs,dl);
-    if(!auto||chg||cleared)logChange("core_abstraction",(auto?"［程式自動］":"")+(tg.why==="txlate"?"已登錄治療日 "+t0+" 而檢驗表的檢驗都在治療開始之後：暫取最早一次檢驗值（"+sel.base+"）":tg.why==="tx"?"依首次治療日 "+t0+" 改帶入治療前最近一次檢驗值（"+sel.base+"）":tg.why==="txnone"?"已登錄治療日 "+t0+" 而檢驗表沒有治療前的檢驗：清除先前依診斷日帶入的基礎檢驗值":tg.why==="back"?"已不再判定為未接受治療：改回暫取最早一次檢驗值（"+sel.base+"）":tg.why==="fill"?"沒有治療與否的依據：暫取最早一次檢驗值（"+sel.base+"）":tg.why==="hold"?"有治療但尚未登錄治療開始日：清除先前依診斷日帶入的基礎檢驗值":sel.base?(tg.src==="registry"?"依癌登治療路徑暫定未治療":"首次療程意圖為完全未接受抗癌治療")+"：依診斷日 "+tg.dx+" 改帶入前後 30 天內最近一次檢驗值（"+sel.base+"）":(tg.src==="registry"?"依癌登治療路徑暫定未治療":"首次療程意圖為完全未接受抗癌治療")+"：診斷日 "+tg.dx+" 前後 30 天內沒有檢驗，清除程式帶入的基礎檢驗值")+"［更新 "+chg+" 欄、清除 "+cleared+" 欄］"+(kept.length?"；保留人工填寫／修改 "+kept.length+" 欄":""));
+    if(!auto||chg||cleared)logChange("core_abstraction",(auto?"［程式自動］":"")+(tg.why==="orphan"?"原本取用的檢驗日 "+base0+" 已不在保存的檢驗值裡（檢驗表原文已刪除）："+(sel.base?"改帶入 "+sel.base+" 的檢驗值":"清除程式帶入的基礎檢驗值"):tg.why==="txlate"?"已登錄治療日 "+t0+" 而檢驗表的檢驗都在治療開始之後：暫取最早一次檢驗值（"+sel.base+"）":tg.why==="tx"?"依首次治療日 "+t0+" 改帶入治療前最近一次檢驗值（"+sel.base+"）":tg.why==="txnone"?"已登錄治療日 "+t0+" 而檢驗表沒有治療前的檢驗：清除先前帶入的基礎檢驗值":tg.why==="txgone"?"已沒有登錄治療開始日：改回暫取最早一次檢驗值（"+sel.base+"）":tg.why==="back"?"已不再判定為未接受治療：改回暫取最早一次檢驗值（"+sel.base+"）":tg.why==="fill"?"沒有治療與否的依據：暫取最早一次檢驗值（"+sel.base+"）":tg.why==="hold"?"有治療但尚未登錄治療開始日：清除先前帶入的基礎檢驗值":sel.base?(tg.src==="registry"?"依癌登治療路徑暫定未治療":"首次療程意圖為完全未接受抗癌治療")+"：依診斷日 "+tg.dx+" 改帶入前後 30 天內最近一次檢驗值（"+sel.base+"）":(tg.src==="registry"?"依癌登治療路徑暫定未治療":"首次療程意圖為完全未接受抗癌治療")+"：診斷日 "+tg.dx+" 前後 30 天內沒有檢驗，清除程式帶入的基礎檢驗值")+"［更新 "+chg+" 欄、清除 "+cleared+" 欄］"+(kept.length?"；保留人工填寫／修改 "+kept.length+" 欄":""));
     if(auto){refreshStates();if(chg||cleared)toast("基礎檢驗值已依"+(tg.why==="tx"?"治療開始日":tg.why==="dx"?"診斷日":"目前的登錄內容")+"自動更新為 "+sel.base+(kept.length?"（已保留人工修改欄位）":""));return {base:sel.base,before:t0,around:tg.dx||"",mode:sel.mode,why:tg.why,src:tg.src||"",keys:keys,chg:chg,kept:kept,cleared:cleared,warn:sel.warn,auto:1};}
-    persist(true);refreshStates();if(id===cur){renderForm();refreshCur();showCore(keys);toast((!chg&&!cleared?"沒有更動：這些欄位都是人工填寫或修改過的，請自行核對":sel.base?"已改帶入 "+sel.base+" 的"+(tg.why==="tx"?"治療前":"")+"基礎檢驗值":"已清除程式帶入的基礎檢驗值")+(chg||cleared?"：更新 "+chg+" 欄、清除 "+cleared+" 欄":"")+(kept.length?"（已保留人工修改欄位）":""));}
+    persist(true);refreshStates();if(id===cur){renderForm();refreshCur();showCore(keys);toast((!chg&&!cleared?"沒有更動：這些欄位都是人工填寫或修改過的，請自行核對":sel.base?"已改帶入 "+sel.base+" 的"+(tg.why==="tx"?"治療前":"")+"基礎檢驗值":"已清除程式帶入的基礎檢驗值")+(chg||cleared?"："+[chg?"更新 "+chg+" 欄":"",cleared?"清除 "+cleared+" 欄":""].filter(Boolean).join("、"):"")+(kept.length?"（已保留人工修改欄位）":""));}
     return {base:sel.base,before:t0,around:tg.dx||"",mode:sel.mode,why:tg.why,keys:keys,chg:chg,kept:kept,cleared:cleared,warn:sel.warn};}
   /* 2026-12-09 助理提問（「術前治療後再分期」有沒有包含未開刀只做放化療）＋主持人裁定 R-08、R-17：在影像分頁上方說明四個時間點怎麼分。只寫已裁定的內容。 */
   function phaseNote(tb,area){var n=document.getElementById("phasenote");if(tb!=="staging_imaging"||!FIELD.si_phase||!(FIELD.si_phase.ch||[]).some(function(c){return c[0]==="4";})){if(n)n.remove();return;}
@@ -3241,14 +3260,22 @@ var DOCIMPORT=(function(){
       return {doc:de,skip:se,kind:"egd",fmId:"core_abstraction",postop:eg.meta.postop,core:core2,meta:eg.meta};}
     if(k==="serology"){var sp=DOCP.parseSerology(text);if(!sp.ok){slog("文件擷取失敗 serology "+id+" 讀不出");return null;}var ds=keep(id,{k:"serology",fm:"core_abstraction",via:src,d:docDate,t:text}),ss=ds?"":lastSkip,cr=applyCore(id,sp,"肝炎血清報告",ds,"serology");if(!cr){unkeep(id,ds);return null;}return {kind:"serology",fmId:"core_abstraction",core:cr,doc:ds,skip:ss};}
     if(k==="labs"){var r3=recOf(id),t0=typeof firstTxDate==="function"?firstTxDate(r3):"",an=labAnchor(r3,id),done3=(r3.core_abstraction||{})._s===2||!!r3.sign,lb=DOCP.parseLabs(text,{before:t0,around:an.k==="dx"?an.dx:""});if(!lb.ok){slog("文件擷取失敗 labs "+id+" 讀不出");return null;}
-      var oldL=r3.labs||null,oldA=oldL?prevLabAuto(r3):{};lb.meta.noDx=an.noDx?(an.src||"intent"):"";lb.meta.dxSrc=an.k==="dx"?an.src:"";lb.meta.hold=an.k==="hold"&&!done3?an.src:"";   /* 核心補登已完成或已簽核：之後不會再自動帶入，所以不暫緩，照舊暫取最早一次 */if(lb.meta.hold){lb.meta.mode="hold";lb.meta.base="";}
-      r3.labs={at:stamp(),dates:lb.meta.dates,base:lb.meta.base,before:lb.meta.before||"",around:lb.meta.around||"",mode:lb.meta.mode||"",prov:lb.meta.dxSrc==="registry"?1:0,rows:lb.meta.rows.map(function(x){var o={d:x.date,t:x.test,v:x.value,f:x.flag?1:0};if(x.unit)o.u=x.unit;if(x.lo!==undefined)o.lo=x.lo;if(x.hi!==undefined)o.hi=x.hi;if(x.op)o.op=x.op;return o;})};
-      var dl=keep(id,{k:"labs",fm:"core_abstraction",via:src,d:docDate,t:text}),sl=dl?"":lastSkip;var cl=(lb.meta.mode==="no_tx_none"||lb.meta.mode==="hold")?null:applyCore(id,lb,"檢驗報告累積表",dl,"labs"),la={};if(lb.meta.mode==="no_tx_none")slog("文件擷取 core "+id+" 帶入0 診斷日前後無檢驗");if(lb.meta.mode==="hold")slog("文件擷取 core "+id+" 帶入0 待登治療日");if(cl)(cl.keys||[]).forEach(function(fk){la[fk]=String(r3.core_abstraction[fk]);});
+      var oldL=r3.labs||null,oldA=oldL?prevLabAuto(r3):{};
+      /* 2026-12-12 W-48（主持人同意）：檢驗表分次貼（血液一張、生化一張）時合併，不再以後貼的取代先貼的。同一天同一項目以後貼的為準；基礎值改從合併後的全部檢驗挑。 */
+      var rowKey=function(d,t){return d+"|"+String(t).toLowerCase();},seenK={};lb.meta.rows.forEach(function(x){seenK[rowKey(x.date,x.test)]=1;});
+      var carried=((oldL&&oldL.rows)||[]).filter(function(x){return x&&x.d&&x.t&&!seenK[rowKey(x.d,x.t)];});lb.meta.merged=carried.length;
+      if(carried.length){var selOpt={before:t0,around:an.k==="dx"?an.dx:""},own0=DOCP.selectLabs(lb.meta.rows,selOpt),extraW=(lb.meta.warn||[]).slice(own0.warn.length),
+          selM=DOCP.selectLabs(lb.meta.rows.map(function(x){return {d:x.date,t:x.test,v:x.value};}).concat(carried),selOpt),ds={};
+        lb.fields=selM.fields;lb.meta.base=selM.base;lb.meta.before=selM.before;lb.meta.around=selM.around||"";lb.meta.mode=selM.mode;lb.meta.diffDates=selM.diffDates;lb.meta.warn=selM.warn.concat(extraW);
+        lb.meta.dates.forEach(function(d){ds[d]=1;});carried.forEach(function(x){ds[x.d]=1;});lb.meta.dates=Object.keys(ds).sort();}lb.meta.noDx=an.noDx?(an.src||"intent"):"";lb.meta.dxSrc=an.k==="dx"?an.src:"";lb.meta.hold=an.k==="hold"&&!done3?an.src:"";   /* 核心補登已完成或已簽核：之後不會再自動帶入，所以不暫緩，照舊暫取最早一次 */if(lb.meta.hold){lb.meta.mode="hold";lb.meta.base="";}
+      r3.labs={at:stamp(),dates:lb.meta.dates,base:lb.meta.base,before:lb.meta.before||"",around:lb.meta.around||"",mode:lb.meta.mode||"",prov:lb.meta.dxSrc==="registry"?1:0,rows:lb.meta.rows.map(function(x){var o={d:x.date,t:x.test,v:x.value,f:x.flag?1:0};if(x.unit)o.u=x.unit;if(x.lo!==undefined)o.lo=x.lo;if(x.hi!==undefined)o.hi=x.hi;if(x.op)o.op=x.op;return o;}).concat(carried)};
+      var dl=keep(id,{k:"labs",fm:"core_abstraction",via:src,d:docDate,t:text}),sl=dl?"":lastSkip;
+      if(dl)r3.labs.rows.forEach(function(o,i){if(i<lb.meta.rows.length)o.s=dl.id;});   /* 這次貼的檢驗值記下來自哪一份原文：貼錯時刪掉那份原文，檢驗值一併移除（合併後不再能靠重貼蓋掉） */var cl=(lb.meta.mode==="no_tx_none"||lb.meta.mode==="hold")?null:applyCore(id,lb,"檢驗報告累積表",dl,"labs"),la={};if(lb.meta.mode==="no_tx_none")slog("文件擷取 core "+id+" 帶入0 診斷日前後無檢驗");if(lb.meta.mode==="hold")slog("文件擷取 core "+id+" 帶入0 待登治療日");if(cl)(cl.keys||[]).forEach(function(fk){la[fk]=String(r3.core_abstraction[fk]);});
       /* 再貼一次而沒有帶入新日期：核心欄位仍是上一次帶入的 → 保留「哪些值是程式帶入的」與「當時依什麼基準」，否則提示列會消失、程式帶入的值被當成人工填的 */
       Object.keys(oldA).forEach(function(fk){var cv=r3.core_abstraction[fk];if(la[fk]===undefined&&cv!=null&&String(cv)!==""&&String(cv)===String(oldA[fk]))la[fk]=String(oldA[fk]);});
       if(oldL&&la.lab_date!==undefined&&!(cl&&(cl.keys||[]).indexOf("lab_date")>=0)){r3.labs.base=oldL.base||"";r3.labs.before=oldL.before||"";r3.labs.around=oldL.around||"";r3.labs.mode=oldL.mode||"";r3.labs.prov=oldL.prov?1:0;}
       if(oldL&&oldL.last)r3.labs.last=oldL.last;
-      r3.labs.auto=la;logChange("core_abstraction","貼入檢驗累積表："+lb.meta.rows.length+" 個值、"+lb.meta.dates.length+" 個日期"+(lb.meta.mode==="pre_tx"?"（取治療前最近一次 "+lb.meta.base+"）":lb.meta.mode==="no_tx_dx"?"（"+(lb.meta.dxSrc==="registry"?"依癌登治療路徑暫定未治療":"未接受治療")+"，取診斷日前後 30 天內最近一次 "+lb.meta.base+"）":lb.meta.mode==="no_tx_none"?"（"+(lb.meta.dxSrc==="registry"?"依癌登治療路徑暫定未治療":"未接受治療")+"，診斷日前後 30 天內無檢驗，基礎值未帶入）":lb.meta.mode==="hold"?"（有治療但尚未登錄治療開始日，基礎值先不帶入）":""));persist(true);
+      r3.labs.auto=la;logChange("core_abstraction","貼入檢驗累積表："+lb.meta.rows.length+" 個值"+(carried.length?"（併入先前貼的 "+carried.length+" 個值）":"")+"、"+lb.meta.dates.length+" 個日期"+(lb.meta.mode==="pre_tx"?"（取治療前最近一次 "+lb.meta.base+"）":lb.meta.mode==="no_tx_dx"?"（"+(lb.meta.dxSrc==="registry"?"依癌登治療路徑暫定未治療":"未接受治療")+"，取診斷日前後 30 天內最近一次 "+lb.meta.base+"）":lb.meta.mode==="no_tx_none"?"（"+(lb.meta.dxSrc==="registry"?"依癌登治療路徑暫定未治療":"未接受治療")+"，診斷日前後 30 天內無檢驗，基礎值未帶入）":lb.meta.mode==="hold"?"（有治療但尚未登錄治療開始日，基礎值先不帶入）":""));persist(true);
       return {kind:"labs",fmId:"core_abstraction",core:cl,meta:lb.meta,doc:dl,skip:sl};}
     if(!KIND_FM[k])return null;var res=fromText(id,KIND_FM[k],text,docDate||"",src||"貼上文字",k==="imaging");return res?{kind:k,fmId:KIND_FM[k],res:res}:null;}
   function pasteAny(){if(!needWho())return;
@@ -3264,7 +3291,8 @@ var DOCIMPORT=(function(){
         dlgCv({title:"胃鏡報告",info:1,msg:msg,ok:(!out.postop&&out.core&&out.core.keys.length)?"去核對帶入的欄位":"關閉"}).then(function(){tab="core_abstraction";renderMain();if(out.doc)openPane(out.doc.id);showCore(out.core&&out.core.keys);});return;}
       if(out.kind==="serology"){dlgCv({title:"已帶入肝炎血清結果",info:1,msg:"帶入："+(out.core.filled.join("、")||(out.core.same&&out.core.same.length?"無（與已填值一致："+out.core.same.join("、")+"）":"無"))+(out.core.conf.length?"\n\n與已填值不一致，未覆蓋：\n・"+out.core.conf.join("\n・"):"")+"\n\n請到核心補登「⑥ 病毒性肝炎」核對。"+keptMsg(out),ok:out.core.keys.length?"去核對帶入的欄位":"關閉"}).then(function(){tab="core_abstraction";renderMain();if(out.doc)openPane(out.doc.id);showCore(out.core&&out.core.keys);});return;}
       if(out.kind==="labs"){var bmsg=out.meta.mode==="pre_tx"?("依最早治療開始日 "+out.meta.before+"，基礎值取治療前最接近的一次 "+out.meta.base+"。"):out.meta.mode==="after_tx_fallback"?("報告檢驗日皆晚於最早治療開始日 "+out.meta.before+"，暫取報告最早一次 "+out.meta.base+"。"):out.meta.mode==="hold"?((out.meta.hold==="registry"?"癌登記載這位病人有接受治療":"首次療程意圖已選為根治或緩和")+"，但還沒有登錄任何治療開始日，所以基礎值先不帶入（檢驗值已保存）。登錄放療／治療線／手術日期後，回到核心補登會自動帶入治療前最近的一次。"):out.meta.mode==="no_tx_dx"?((out.meta.dxSrc==="registry"?"癌登記載這位病人未接受抗癌治療（首次療程意圖尚未選為未治療），先依此暫定：":"首次療程意圖已登為「完全未接受抗癌治療」，")+"基礎值取診斷日 "+out.meta.around+" 前後 30 天內最接近的一次 "+out.meta.base+"。"):out.meta.mode==="no_tx_none"?((out.meta.dxSrc==="registry"?"癌登記載這位病人未接受抗癌治療（暫定）":"首次療程意圖已登為「完全未接受抗癌治療」")+"，而診斷日 "+out.meta.around+" 前後 30 天內沒有檢驗值，所以基礎值沒有帶入（依規定留空）。"):out.meta.noDx?((out.meta.noDx==="registry"?"癌登記載這位病人未接受抗癌治療":"首次療程意圖已登為「完全未接受抗癌治療」")+"，但癌登診斷日是空白或程式認不得的格式，無法依診斷日取基礎值；暫取報告最早一次 "+(out.meta.base||out.meta.dates[0])+"，請自行核對是否在診斷日前後 30 天內。"):("尚未登錄治療開始日，基礎值暫取報告最早一次 "+(out.meta.base||out.meta.dates[0])+"（登錄放療／治療線／手術日期後，可回核心補登一鍵改帶入治療前最近一次；若這位病人完全沒有接受治療，請把首次療程意圖選為「完全未接受抗癌治療」，程式會改以診斷日前後 30 天內最近的一次為準）。");
-        dlgCv({title:(out.meta.mode==="no_tx_none"||out.meta.mode==="hold")?"檢驗值已保存，基礎值未帶入":"已帶入基礎檢驗值",info:1,msg:"讀到 "+out.meta.rows.length+" 個檢驗值（"+out.meta.dates.length+" 個日期，全部已保存在病人紀錄），"+bmsg+(out.meta.kv?"其中 "+out.meta.kv+" 個是「項目：值」型的結果，"+out.meta.withRange+" 個帶參考範圍（連同單位一併保存）。":"")+"\n\n帶入："+((out.core&&out.core.filled.join("、"))||((out.meta.mode==="no_tx_none"||out.meta.mode==="hold")?"無":"無（欄位已有值）"))+(out.core&&out.core.conf.length?"\n\n與已填值不一致，未覆蓋：\n・"+out.core.conf.join("\n・"):"")+(out.meta.warn&&out.meta.warn.length?"\n\n⚠️ 請人工核對：\n・"+out.meta.warn.join("\n・"):"")+((out.meta.mode==="no_tx_none"||out.meta.mode==="hold")?"":out.meta.mode==="no_tx_dx"?"\n\n請到核心補登「⑦ 治療前基礎檢驗值」核對帶入的日期與數值。":"\n\n請到核心補登「⑦ 治療前基礎檢驗值」確認該日期是首次治療前；若不是，請改填正確日期與數值。")+keptMsg(out),ok:(out.core&&out.core.keys.length)?"去核對帶入的欄位":"關閉"}).then(function(){tab="core_abstraction";renderMain();if(out.doc)openPane(out.doc.id);showCore(out.core&&out.core.keys);});return;}
+        if(out.meta.merged)bmsg=bmsg.replace(/暫取報告最早一次/g,"暫取已保存檢驗中最早的一次").replace("報告檢驗日皆晚於","已保存的檢驗日皆晚於");
+        dlgCv({title:(out.meta.mode==="no_tx_none"||out.meta.mode==="hold")?"檢驗值已保存，基礎值未帶入":"已帶入基礎檢驗值",info:1,msg:"讀到 "+out.meta.rows.length+" 個檢驗值"+(out.meta.merged?"，已和先前貼入的 "+out.meta.merged+" 個值合併（合併後共 "+out.meta.dates.length+" 個日期，全部已保存在病人紀錄；以下的基礎值是從合併後的全部檢驗挑的。先前若有貼錯的檢驗表，請到保存的原文把那一份刪除），":"（"+out.meta.dates.length+" 個日期，全部已保存在病人紀錄），")+bmsg+(out.meta.kv?"其中 "+out.meta.kv+" 個是「項目：值」型的結果，"+out.meta.withRange+" 個帶參考範圍（連同單位一併保存）。":"")+"\n\n帶入："+((out.core&&out.core.filled.join("、"))||((out.meta.mode==="no_tx_none"||out.meta.mode==="hold")?"無":"無（欄位已有值）"))+(out.core&&out.core.conf.length?"\n\n與已填值不一致，未覆蓋：\n・"+out.core.conf.join("\n・"):"")+(out.meta.warn&&out.meta.warn.length?"\n\n⚠️ 請人工核對：\n・"+out.meta.warn.join("\n・"):"")+((out.meta.mode==="no_tx_none"||out.meta.mode==="hold")?"":out.meta.mode==="no_tx_dx"?"\n\n請到核心補登「⑦ 治療前基礎檢驗值」核對帶入的日期與數值。":"\n\n請到核心補登「⑦ 治療前基礎檢驗值」確認該日期是首次治療前；若不是，請改填正確日期與數值。")+keptMsg(out),ok:(out.core&&out.core.keys.length)?"去核對帶入的欄位":"關閉"}).then(function(){tab="core_abstraction";renderMain();if(out.doc)openPane(out.doc.id);showCore(out.core&&out.core.keys);});return;}
       if(out.kind==="pathlist"){dialog({title:"已建立病理索引",info:1,msg:"食道相關 "+out.eso+" 份、其他 "+out.other+" 份。索引列於「病理與檢體」分頁上方；須詳細檢視的報告，請另將該份全文貼入。"+keptMsg(out),ok:"看病理索引"}).then(function(){tab="pathology_specimen";renderMain();if(out.doc)openPane(out.doc.id);});return;}
       tab=out.fmId;renderMain();report(out.res,out.fmId);}
 
@@ -3361,7 +3389,7 @@ var DOCIMPORT=(function(){
       ix.items.map(function(x){var done=(r.pathology_specimen||[]).some(function(pth){return pth.path_report_no&&pth.path_report_no===x.report_no;});return '<tr><td class="mono">'+esc(x.report_no)+'</td><td>'+esc(x.date||"")+'</td><td>'+esc(x.diagnosis)+'</td><td>'+(done?'✓':'<span class="desc">尚未</span>')+'</td></tr>';}).join("")+'</tbody></table></div>'+
       (ix.others&&ix.others.length?'<p class="desc">其他部位報告 '+ix.others.length+' 份（例如 '+esc(ix.others[0].diagnosis.slice(0,60))+'…）— 若為其他原發癌請登在「其他原發癌」</p>':'');
     area.insertBefore(d,area.firstChild);}
-  return {flushLog:flushLog,labBarState:labBarState,labAnchor:labAnchor,labAuto:labAuto,labAutoDue:labAutoDue,fromText:fromText,bar:bar,pdfText:pdfText,pasteAny:pasteAny,pasteAnyText:pasteAnyText,rebaseLabs:rebaseLabs,spineBar:spineBar,indexBox:indexBox,fileToText:fileToText,importFile:importFile,showAny:showAny,hint:hint,HINTS:HINTS,events:events,note:note,STUCK:STUCK,KIND_NAME:KIND_NAME,FM_KIND:FM_KIND,src:{open:openPane,close:closePane,isOpen:function(){return !!PANE;},DOC_MAX:DOC_MAX,REC_MAX:REC_MAX}};
+  return {labRowsOf:labRowsOf,labDropDoc:labDropDoc,flushLog:flushLog,labBarState:labBarState,labAnchor:labAnchor,labAuto:labAuto,labAutoDue:labAutoDue,fromText:fromText,bar:bar,pdfText:pdfText,pasteAny:pasteAny,pasteAnyText:pasteAnyText,rebaseLabs:rebaseLabs,spineBar:spineBar,indexBox:indexBox,fileToText:fileToText,importFile:importFile,showAny:showAny,hint:hint,HINTS:HINTS,events:events,note:note,STUCK:STUCK,KIND_NAME:KIND_NAME,FM_KIND:FM_KIND,src:{open:openPane,close:closePane,isOpen:function(){return !!PANE;},DOC_MAX:DOC_MAX,REC_MAX:REC_MAX}};
 })();
 
 /* 2026-12-06 療程推定（主持人：「甚麼事件決定了病人療程」）。登錄人員只登事實（哪一天、做了什麼、多少量），分類由這裡依日期先後推定。
@@ -9074,7 +9102,7 @@ return {onSession:onSession,onLock:onLock,loadFromBackup:loadFromBackup,count:fu
   _t:{planImport:planImport,impScan:impScan,impFactId:impFactId,timelineSvg:timelineSvg,toIso:toIso,isoOk:isoOk,parseDates:parseDates,expandDoses:expandDoses,normDrug:normDrug,list:function(){return LIST;},cur:function(){return CD;},sums:function(){return SUMS;},today:today,TL:IRAE_TL,SC:IRAE_SCHEMA}};
 })();
 
-window.__build="2026-12-12 06:48 935d6d9 nas 7d5228·3ae239·6d4a84";
+window.__build="2026-12-12 10:33 05d2074 nas 7d5228·3ae239·6d4a84";
 
 /* ---- 寫入失敗的常駐橫幅（2026-10-10，P0）----
    toast 3.4 秒就不見了，不適合用來講「你的變更沒有存上去」。這支讓各模組把那類訊息改走
