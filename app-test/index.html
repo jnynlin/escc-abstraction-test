@@ -467,7 +467,7 @@ tr.ir-new td{animation:irflash 2.6s ease-out;} @keyframes irflash{from{backgroun
   <h1>ESCC 病歷摘錄工作台</h1>
   <span class="sp"></span>
   <input id="who" type="hidden"><select id="role" hidden><option value="abstractor">登錄人員</option><option value="physician">醫師</option><option value="auditor">稽核員</option></select>
-  <span class="sync" id="sync"></span><span class="chip" id="chip"></span><span class="buildmark" id="buildmark" title="建置版本（回報問題時請一起提供）">2026-12-12 10:33 05d2074 nas 7d5228·3ae239·6d4a84</span><button class="btn" type="button" id="bSwitch" hidden>切換作業</button><button class="btn" type="button" id="bAssign" hidden>分派病人</button><button class="btn" type="button" id="bUsers" hidden>帳號管理</button><button class="btn" type="button" id="bRec" hidden>復原碼</button><button class="btn" type="button" id="bPw">變更密碼</button><button class="btn" type="button" id="bLock">登出</button>
+  <span class="sync" id="sync"></span><span class="chip" id="chip"></span><span class="buildmark" id="buildmark" title="建置版本（回報問題時請一起提供）">2026-12-12 12:40 52ed6e6 nas 7d5228·3ae239·6d4a84</span><button class="btn" type="button" id="bSwitch" hidden>切換作業</button><button class="btn" type="button" id="bAssign" hidden>分派病人</button><button class="btn" type="button" id="bUsers" hidden>帳號管理</button><button class="btn" type="button" id="bRec" hidden>復原碼</button><button class="btn" type="button" id="bPw">變更密碼</button><button class="btn" type="button" id="bLock">登出</button>
   <div class="menu" id="menu">
     <button class="btn" type="button" id="bMenu" aria-haspopup="true">資料 ▾</button>
     <div class="dd" role="menu">
@@ -2841,13 +2841,33 @@ var DOCP=(function(){
     var o={date:d,test:name,value:parseFloat(vm[2]),flag:flag,kv:true};if(unit)o.unit=unit;
     if(rg&&rg.bad)o.badRange=true;else if(rg){if(rg.lo!==undefined)o.lo=rg.lo;if(rg.hi!==undefined)o.hi=rg.hi;if(rg.op)o.op=rg.op;}
     return o;}
-  function parseLabs(text,opts){var t=norm(text),lines=t.split("\n"),rows=[],hdr=null,i,m,unassigned=[],orphan=0;
+  function parseLabs(text,opts){var t=norm(text),lines=t.split("\n"),rows=[],hdr=null,i,m,unassigned=[],orphan=0,pend=null,reused=0,tabSkip=0,inReuse=false,rawL=String(text||"").replace(/\r/g,"").split("\n");   /* rawL：未去掉行尾空白的原始行（Tab 表的行尾空白格要留著才數得對格數） */
     var kvRows=[];
     for(i=0;i<lines.length;i++){var l=wide(lines[i]);
-      if(/^-{10,}\s*$/.test(lines[i])){hdr=null;continue;}   /* 分隔線＝新區段；不讓上一個表頭的欄位位置套到下一區段的列（例如 項目: 值 型的列） */
+      /* 2026-12-12 W-50（模擬貼上測試第 4 項）：表格中間的分頁線之後，資料列常沒有再印一次表頭 → 原本整段被略過。
+         分隔線先把表頭收到 pend；之後若直接出現資料列（中間沒有新表頭、也沒有新的【區段】），沿用 pend 並提醒核對。 */
+      /* 只有「帶頁碼的分頁線」（線上有數字或中文，例如 第 1 頁／共 2 頁）之後才沿用；單純的一條虛線是區段結束，不沿用（否則下一區段沒有表頭的列會被套到上一張表的欄位）。
+         分頁線後面緊接的單純虛線（頁首的框線）不取消沿用。 */
+      if(/^-{10,}/.test(lines[i])&&/^[-\s\d\u3400-\u9fff\/]*$/.test(lines[i])){if(/[\d\u3400-\u9fff]/.test(lines[i])){if(hdr)pend=hdr;}else if(hdr)pend=null;hdr=null;inReuse=false;continue;}
+      if(/^\s*【/.test(lines[i]))pend=null;   /* 分隔線＝新區段；不讓上一個表頭的欄位位置套到下一區段的列（例如 項目: 值 型的列） */
       var kv=parseKv(lines[i]);if(kv){kvRows.push(kv);continue;}
-      var hh=labHeader(l,lines[i]);if(hh){hdr=hh;continue;}
+      var hh=labHeader(l,lines[i]);if(hh){hdr=hh;pend=null;inReuse=false;
+        /* W-50（第 3 項）：以 Tab 分隔的表（從網頁表格複製）不能用字元位置對欄，改用第幾格對第幾格 */
+        if(/\t/.test(lines[i])){var ok0={},hc=(rawL[i]!==undefined?rawL[i]:lines[i]).split("\t").map(function(c){return c.trim();});while(hc.length>1&&hc[hc.length-1]==="")hc.pop();hh.forEach(function(x){ok0[x.name]=1;});
+          if(hc.some(function(c){return /\s/.test(c);}))hdr.tabBad=1;else hdr.tab=hc.map(function(c){return ok0[c]?c:"";});}   /* 一格裡有空白＝這不是乾淨的 Tab 表（有些格是用空白隔的），格數對不準 → 不用 */continue;}
+      /* 沿用前先看這一列像不像同一張表：數值的個數不可比表頭的欄數多（多了就是別張表）；不像就不沿用，照舊略過 */
+      if(!hdr&&pend&&/^\d{7}\s/.test(l)){var nv=(l.match(/\S+/g)||[]).slice(1).filter(function(x){return /^[<>]?-?\d+(?:\.\d+)?[*HL]*$/.test(x)&&!/^\d{5,}$/.test(x);}).length;if(nv<=pend.length){hdr=pend;inReuse=true;}pend=null;}
+      if(hdr&&inReuse&&/^\d{7}\s/.test(l))reused++;
       if(!hdr&&/^\d{7}\s/.test(l)){orphan++;continue;}
+      if(hdr&&!hdr.tab&&!hdr.tabBad&&/^\d{7}\s/.test(l)&&(lines[i].match(/\t/g)||[]).length>=2){tabSkip++;continue;}   /* 表頭是固定寬度、這一列卻是 Tab 分隔：字元位置對不準，略過 */
+      if(hdr&&/^\d{7}\s/.test(l)&&(hdr.tab||hdr.tabBad)){   /* 表頭是 Tab 分隔才進 Tab 模式；固定寬度的表裡偶爾夾一個 Tab 照原本的方式讀 */
+        /* Tab 模式：表頭與資料列都要是 Tab 分隔、格數相同才對得起來；否則（中間的空白格被吃掉）寧可略過並提醒，不亂對 */
+        var cells=(rawL[i]!==undefined?rawL[i]:lines[i]).split("\t"),dt=toISO((cells[0]||"").trim());
+        if(hdr.tab)while(cells.length>hdr.tab.length&&cells[cells.length-1].trim()==="")cells.pop();
+        if(!hdr.tab||cells.length!==hdr.tab.length||!dt||cells.some(function(c){return /\s/.test(c.trim());})){tabSkip++;continue;}
+        for(var cj=1;cj<cells.length;cj++){var cn=hdr.tab[cj],cv=cells[cj].trim();if(!cn||!cv)continue;var cvv=cv.replace(/[*HL]+$/,"");if(cvv==="-"||/^[<>]/.test(cvv))continue;var cnum=parseFloat(cvv);if(isNaN(cnum)||!/^-?\d/.test(cvv))continue;
+          rows.push({date:dt,test:cn,value:cnum,flag:/[*HL]$/.test(cv)});}
+        continue;}
       if(hdr&&(m=l.match(/^(\d{7})\s/))){var d=toISO(m[1]);if(!d)continue;
         /* assign each value token to the nearest header column by start position (tolerates a few columns of drift) */
         var re2=/\S+/g,tok;while((tok=re2.exec(l))){if(tok.index===0)continue;var v=tok[0],best=-1,bd=1e9;
@@ -2855,12 +2875,12 @@ var DOCP=(function(){
           if(best<0||bd>4){if(/^[<>]?-?\d+(?:\.\d+)?[*HL]*$/.test(v)&&!/^\d{5,}$/.test(v))unassigned.push(m[1]+" "+v);continue;}var vv=v.replace(/[*HL]+$/,"");if(vv==="-"||/^[<>]/.test(vv))continue;var num=parseFloat(vv);if(isNaN(num)||!/^-?\d/.test(vv))continue;
           rows.push({date:d,test:hdr[best].name,value:num,flag:/[*HL]$/.test(v)});}}}
     rows=rows.concat(kvRows);
-    if(!rows.length)return {kind:"labs",ok:false,fields:[],note:"找不到檢驗值表格(需有檢驗項目表頭與 7 碼日期列)"};
+    if(!rows.length)return {kind:"labs",ok:false,fields:[],note:tabSkip?"這份檢驗表是以 Tab 分隔，但各列的格數和表頭對不起來（或同一格裡有兩個值），無法確定各數值屬於哪個項目，所以沒有讀入。請手動填寫，或改用「選檔案匯入報告」":"找不到檢驗值表格(需有檢驗項目表頭與 7 碼日期列)"};
     var sel=selectLabs(rows,opts),F=sel.fields,dates=rows.map(function(r){return r.date;}).sort();
     /* monitoring: values that could not be placed under a header column, and dated rows with no header above them → new layout variant, needs a human look */
     var badR=kvRows.filter(function(x){return x.badRange;}).length;
-    var warn=sel.warn.slice();if(badR)warn.push("有 "+badR+" 個參考範圍的下限大於上限（可能是遮罩或排版問題），這些值已保存、範圍未存");if(unassigned.length)warn.push("有 "+unassigned.length+" 個數值無法對到表頭欄（可能是新版型）："+unassigned.slice(0,5).join("；"));if(orphan)warn.push("有 "+orphan+" 列日期資料前面沒有表頭，已略過");
-    return {kind:"labs",ok:F.length>1||kvRows.length>0||sel.mode==="no_tx_none",fields:F,meta:{rows:rows,dates:Array.from(new Set(dates)),base:sel.base,before:sel.before,around:sel.around||"",mode:sel.mode,diffDates:sel.diffDates,n:rows.length,unassigned:unassigned,orphan:orphan,warn:warn,kv:kvRows.length,withRange:kvRows.filter(function(x){return x.lo!==undefined||x.hi!==undefined;}).length}};}
+    var warn=sel.warn.slice();if(badR)warn.push("有 "+badR+" 個參考範圍的下限大於上限（可能是遮罩或排版問題），這些值已保存、範圍未存");if(unassigned.length)warn.push("有 "+unassigned.length+" 個數值無法對到表頭欄（可能是新版型）："+unassigned.slice(0,5).join("；"));if(orphan)warn.push("有 "+orphan+" 列日期資料前面沒有表頭，已略過");if(reused)warn.push("有 "+reused+" 列在分頁線之後、前面沒有再印表頭，已沿用分頁線之前的表頭對欄；請核對這幾天的數值");if(tabSkip)warn.push("有 "+tabSkip+" 列無法用 Tab 對欄（格數和表頭不同，或同一格裡有兩個值），已略過；這幾天的數值請手動填寫，或改用「選檔案匯入報告」");
+    return {kind:"labs",ok:F.length>1||kvRows.length>0||sel.mode==="no_tx_none",fields:F,meta:{rows:rows,dates:Array.from(new Set(dates)),base:sel.base,before:sel.before,around:sel.around||"",mode:sel.mode,diffDates:sel.diffDates,n:rows.length,unassigned:unassigned,orphan:orphan,warn:warn,reused:reused,tabSkip:tabSkip,kv:kvRows.length,withRange:kvRows.filter(function(x){return x.lo!==undefined||x.hi!==undefined;}).length}};}
   /* biomarker (PD-L1 IHC) report */
   function parseBiomarker(text){var t=norm(text),F=[],meta={},m;
     if(!/PD-?L1|pharmDx|\bCPS\b|\bTPS\b|22C3|28-8|SP263|SP142/i.test(t))return {kind:"biomarker",ok:false,fields:[],note:"不像生物標記報告"};
@@ -2889,10 +2909,29 @@ var DOCP=(function(){
     if((t.match(/C[A-Z]-[A-Z]\d{3}-\d{4,}/g)||[]).length>=2&&!/MACROSCOPIC SUMMARY/i.test(t)&&!/^\s*(?:中中中中|Diagnosis)\s*:/m.test(t.split("\n").slice(0,3).join("\n")))return "pathlist";/* 2026-11-18：自由格式的放療文字（有放療字眼＋劑量＋分次，且沒有病理報告的結構）不可落到 path——內文常寫診斷「…carcinoma」，會被建成一筆錯的病理。歸為 rt，交給 parseRT 回報「不是院內摘要格式」。 */
     if(rtLike(t))return "rt";
     if(/pathology|carcinoma|biopsy|specimen/i.test(t))return "path";return "";}
+  /* 2026-12-12 W-49（模擬貼上測試：兩份報告一次貼，只建一筆、另一份不見，CT＋PET 會混成一筆）。
+     把一段文字依「報告起頭」切開：①院內報告表頭（連續幾行「中文標籤：」）②放療摘要的「1.Clinical Diagnosis:」③檢驗報告累積表的標題。
+     切出來的每一段都要認得出種類才算多份；太短或認不出的併回前一段；相鄰的檢驗表（多頁）與病理清單併成一份。回傳文字陣列，只有一份時長度為 1。
+     只負責「看起來有幾份」，要不要分開由登錄人員在視窗決定。 */
+  function splitReports(text){var t=String(text||"").replace(/\r\n?/g,"\n"),L=t.split("\n"),marks=[],lab=function(x){return /^\s*[\u3400-\u9fff]{2,8}\s*[:：]/.test(x||"");},
+      ent=function(x){return lab(x)&&/C[A-Z]-[A-Z]\d{3}-\d{4,}/.test(x||"");};   /* 病理清單的一筆：以中文標籤起頭、同一行有病理單號（樣本的清單每筆都是這個形狀）；報告內文用英文句子引用先前單號的不算 */
+    for(var i=0;i<L.length;i++){var hdr=false,lst=false;
+      /* 院內報告表頭（依 28 份樣本的形狀）：第一行是「四字標籤：7 碼日期」而且下一行也是標籤；沒有日期行的版面則要連續三行標籤。報告內文與簽核欄的零星標籤行不算。 */
+      if(lab(L[i])&&(i===0||!lab(L[i-1])))hdr=(/[:：]\s*\d{7}\s*$/.test(L[i])&&lab(L[i+1]))||(lab(L[i+1])&&lab(L[i+2]));
+      /* 病理清單的起頭：這一行是清單的一筆、往下 8 行內還有另一筆，而且往上 8 行內沒有（清單中間的不算） */
+      if(ent(L[i])){var dn=false,up=false,q;for(q=i+1;q<Math.min(L.length,i+9);q++)if(ent(L[q]))dn=true;for(q=Math.max(0,i-8);q<i;q++)if(ent(L[q]))up=true;lst=dn&&!up;}
+      if(hdr||lst||/^\s*1\s*[.．]\s*Clinical Diagnosis\s*[:：]/i.test(L[i])||/檢驗報告累積表/.test(L[i]))marks.push(i);}
+    if(marks[0]!==0)marks.unshift(0);
+    if(marks.length<2)return [t];
+    var out=[];marks.forEach(function(a,m){var seg=L.slice(a,m+1<marks.length?marks[m+1]:L.length).join("\n"),k=detect(seg),nn=seg.split("\n").filter(function(x){return x.trim();}).length,pv=out.length?out[out.length-1]:null,dated=/^\s*[\u3400-\u9fff]{2,8}\s*[:：]\s*\d{7}\s*$/.test(L[a]||""),small=nn<(k==="pathlist"?2:dated?7:8);   /* 以日期表頭起頭的短報告（表頭約六行＋至少一行內文）也算一份 */
+      if(pv&&(!pv.k||pv.small)){pv.t+="\n"+seg;pv.k=detect(pv.t);pv.small=false;return;}   /* 前一段認不出或太短（表頭前的雜訊）→ 併到這一段 */
+      if(pv&&(!k||small||(k==="labs"&&pv.k==="labs")||(k==="pathlist"&&pv.k==="pathlist"))){pv.t+="\n"+seg;pv.k=detect(pv.t)||pv.k;return;}
+      out.push({t:seg,k:k,small:small});});
+    return out.length>=2&&out.every(function(o){return !!o.k&&!o.small;})?out.map(function(o){return o.t;}):[t];}
   function rtLike(t){return /radiotherap|radiation\s+(?:therap|treatment|oncolog)|chemoradi|\bC?CRT\b|\bIMRT\b|\bVMAT\b|放射治療|放療|放射腫瘤/i.test(t)&&/\d(?:\.\d+)?\s*c?Gy\b/i.test(t)&&/fraction|\bfx\b|\d\s*(?:次|分次)|分次/i.test(t)
     &&!/MICROSCOPIC|MACROSCOPIC|Histologic|Patholog(?:y|ic|ical)\s+(?:diagnosis|report)|病理診斷|C[A-Z]-[A-Z]\d{3}-\d{4,}/i.test(t);}
   function parse(text){var k=detect(text);return k==="rt"?parseRT(text):k==="biomarker"?parseBiomarker(text):k==="imaging"?parseImaging(text):k==="serology"?parseSerology(text):k==="egd"?parseEGD(text):k==="labs"?parseLabs(text):k==="pathlist"?parsePathList(text):k==="path"?parsePath(text):{kind:"",ok:false,fields:[],note:"無法辨識文件類型"};}
-  out={rtLike:rtLike,parse:parse,parseRT:parseRT,parsePath:parsePath,parseBiomarker:parseBiomarker,parseImaging:parseImaging,parseSerology:parseSerology,parseEGD:parseEGD,parseLabs:parseLabs,selectLabs:selectLabs,isoReal:isoReal,parseKv:parseKv,parseRange:parseRange,endoDistances:endoDistances,parsePathList:parsePathList,detect:detect,toISO:toISO,norm:norm};return out;
+  out={splitReports:splitReports,rtLike:rtLike,parse:parse,parseRT:parseRT,parsePath:parsePath,parseBiomarker:parseBiomarker,parseImaging:parseImaging,parseSerology:parseSerology,parseEGD:parseEGD,parseLabs:parseLabs,selectLabs:selectLabs,isoReal:isoReal,parseKv:parseKv,parseRange:parseRange,endoDistances:endoDistances,parsePathList:parsePathList,detect:detect,toISO:toISO,norm:norm};return out;
 })();
 if(typeof module!=="undefined")module.exports=DOCP;
 
@@ -2904,6 +2943,12 @@ var DOCIMPORT=(function(){
   /* 2026-11-13：同一份報告重貼會多一筆。回傳已存在的那一筆是第幾筆（1 起算），沒有則 0 */
   var DUP_WHAT={rt_course:"開始日與結束日",staging_imaging:"檢查日期與檢查種類",pathology_specimen:"採檢日、檢體類別、報告編號都"};
   function textHash(s){var t=String(s||"").replace(/\r\n?/g,"\n").replace(/\s+$/,"");if(!t)return "";var h=2166136261;for(var i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(16);}
+  /* W-49：比對「是不是同一份原文」時不看空白（重新複製常只差空白、空行、行尾） */
+  function nz(t){return String(t||"").replace(/\r\n?/g,"\n").split("\n").map(function(l){return l.replace(/[ \t\u3000]+/g," ").trim();}).filter(function(l){return l;}).join("\n");}
+  /* W-49：和已保存的某一筆原文幾乎相同（九成以上的行相同）→ 多半是更正版或重貼；回傳那一筆的序號 */
+  function nearDoc(id,fmId,text){var r=recOf(id),A=nz(text).split("\n"),best=0;if(A.length<5)return 0;var setA={};A.forEach(function(l){setA[l]=1;});
+    (r.srcdocs||[]).forEach(function(d){if(!d.u||d.fm!==fmId||!d.t)return;var B=nz(d.t).split("\n"),hit=0;if(B.length<5)return;B.forEach(function(l){if(setA[l])hit++;});
+      if(hit/Math.max(A.length,B.length)>=0.9)(r[fmId]||[]).forEach(function(x,i){if(x._uid===d.u)best=i+1;});});return best;}
   function dupOf(arr,x,fmId){for(var i=0;i<(arr||[]).length;i++){var y=arr[i];
       if(fmId==="rt_course"&&x.rt_start&&y.rt_start===x.rt_start&&(y.rt_end||"")===(x.rt_end||""))return i+1;
       if(fmId==="staging_imaging"&&x.si_date&&x.si_modality&&y.si_date===x.si_date&&y.si_modality===x.si_modality)return i+1;
@@ -2924,7 +2969,7 @@ var DOCIMPORT=(function(){
   function keep(id,m){lastSkip="";lastReused=0;try{var r=recOf(id),t=String(m.t||"").replace(/\r\n?/g,"\n").replace(/\s+$/,"");if(!t)return null;
       var tb=nbytes(t);if(tb>DOC_MAX){lastSkip="這份原文太長（約 "+Math.round(tb/1024)+" KB），沒有保存";return null;}
       if(nbytes(JSON.stringify(r))+tb*1.15>REC_MAX){lastSkip="這位病人保存的原文已達容量上限，這一份沒有保存（可先刪除不需要的舊原文）";return null;}
-      var list=r.srcdocs=r.srcdocs||[],same=null;if(!m.u)list.forEach(function(x){if(!x.u&&x.k===m.k&&x.t===t)same=x;});
+      var list=r.srcdocs=r.srcdocs||[],same=null;if(!m.u){var tz=nz(t);list.forEach(function(x){if(!x.u&&x.k===m.k&&(x.t===t||nz(x.t)===tz))same=x;});}
       if(same){same.at=stamp();same.by=who();if(m.unparsed)same.unparsed=1;lastReused=1;return same;}   /* 同一份無掛載原文重貼：沿用，不重複存 */
       var d={id:uid("d"),at:stamp(),by:who(),k:m.k,fm:m.fm,u:m.u||"",via:m.via||"貼上文字",d:m.d||"",t:t,h:[]};if(m.unparsed)d.unparsed=1;list.push(d);return d;}catch(e){console.error(e);lastSkip="原文沒有保存";return null;}}
   /* 某份檢驗表原文帶來的檢驗值：有標記的看標記；舊版沒有標記的，只有在這是最後一份檢驗表原文時才算它的 */
@@ -3117,7 +3162,7 @@ var DOCIMPORT=(function(){
     if(n)return;n=document.createElement("p");n.id="phasenote";n.className="drvnote";n.style.margin="0 0 10px";
     n.textContent="時間點怎麼分（主持人裁定）：有日期時程式會自己推定，不必先選。①「術前治療後再分期」只用在後來有做食道切除的病人。②沒有開刀、做根治性放化療的病人，放療結束後 4–16 週的第一次評估影像選「根治性治療後首次療效評估」；即使這次評估就發現殘存或惡化，影像仍選這一項，殘存或惡化另外登在「復發與事件」。③「復發／惡化時」用在其他時間、醫師記載復發或惡化當時的影像。";
     area.insertBefore(n,area.firstChild);}
-  function decorate(tb,area){if(auditMode()){closePane();return;}if(!cur||!area)return;var r=DB.rec[cur];if(!r)return;var fm=FORM_BY[tb];if(!fm)return;try{todo(tb,area,r,fm);}catch(e){console.error(e);}try{if(tb==="core_abstraction")labRebaseBar(area,r);}catch(e){console.error(e);}try{phaseNote(tb,area);}catch(e){console.error(e);}if(!r.srcdocs||!r.srcdocs.length)return;srcCss();var loose=[];
+  function decorate(tb,area){if(auditMode()){closePane();return;}if(!cur||!area)return;var r=DB.rec[cur];if(!r)return;qcSeen(r);var fm=FORM_BY[tb];if(!fm)return;try{todo(tb,area,r,fm);}catch(e){console.error(e);}try{if(tb==="core_abstraction")labRebaseBar(area,r);}catch(e){console.error(e);}try{phaseNote(tb,area);}catch(e){console.error(e);}if(!r.srcdocs||!r.srcdocs.length)return;srcCss();var loose=[];
     r.srcdocs.forEach(function(d){
       if(d.u&&d.fm===tb){var arr=r[tb]||[],i=-1;arr.forEach(function(x,ix){if(x._uid===d.u)i=ix;});var box=i<0?null:$('.inst[data-i="'+i+'"]',area);
         if(box){if(!$("[data-sd]",box)){var b=document.createElement("button");b.type="button";b.className="btn mini";b.dataset.sd=d.id;b.textContent="對照原文";b.style.marginLeft="8px";b.onclick=function(){openPane(d.id);};
@@ -3146,7 +3191,10 @@ var DOCIMPORT=(function(){
     if(parsed.meta&&parsed.meta.boost)unsure.push("有多個劑量層(boost)："+parsed.meta.levels.map(function(l){return l.name+" "+l.cgy/100+" Gy/"+l.fx+" fx";}).join("、")+"；總劑量取最高層");
     if(parsed.meta&&parsed.meta.ptnm)unsure.push("摘要記載病理分期 "+parsed.meta.ptnm+"，請與病理表單核對");
     if(parsed.meta&&parsed.meta.histoNote)unsure.push(parsed.meta.histoNote);if(parsed.meta&&parsed.meta.dateNote)unsure.push(parsed.meta.dateNote);if(parsed.meta&&parsed.meta.marginGross)unsure.push("切緣距離取自肉眼描述，請以顯微結果為準");
-    var dupN=dupOf(r[fmId],inst,fmId)||forcedDup||0;if(dupN){var byField=(fmId==="rt_course"&&inst.rt_start)||(fmId==="staging_imaging"&&inst.si_date&&inst.si_modality)||(fmId==="pathology_specimen"&&inst.path_date);unsure.unshift("這位病人已有第 "+dupN+" 筆"+(byField?DUP_WHAT[fmId]:"報告文字內容")+"相同，這一筆可能是重複登錄。確定重複的話，請按這一筆右上角的「刪除」");}
+    var nearN=0,dupN=dupOf(r[fmId],inst,fmId)||forcedDup||0;if(!dupN&&text){nearN=nearDoc(id,fmId,text);if(nearN){dupN=nearN;unsure.unshift("這份報告的文字和第 "+nearN+" 筆保存的原文幾乎相同，可能是更正版或重複貼上。若是更正版，請核對後把舊的那一筆刪除；若是重複，請刪除這一筆（按那一筆右上角的「刪除」）");}}
+    var dupDoc=null;if(dupN&&!nearN&&!forcedDup&&text&&r[fmId][dupN-1])(r.srcdocs||[]).forEach(function(d0){if(d0.u&&d0.u===r[fmId][dupN-1]._uid&&d0.t)dupDoc=d0;});
+    if(dupDoc&&nz(dupDoc.t)!==nz(text)){unsure.unshift("這位病人已有第 "+dupN+" 筆"+(DUP_WHAT[fmId]||"報告")+"相同，但兩份報告的文字不一樣，這一份可能是更正版。請對照兩筆的差異，保留正確的那一筆、刪除另一筆");}
+    else if(dupN&&!nearN){var byField=(fmId==="rt_course"&&inst.rt_start)||(fmId==="staging_imaging"&&inst.si_date&&inst.si_modality)||(fmId==="pathology_specimen"&&inst.path_date);unsure.unshift("這位病人已有第 "+dupN+" 筆"+(byField?DUP_WHAT[fmId]:"報告文字內容")+"相同，這一筆可能是重複登錄。確定重複的話，請按這一筆右上角的「刪除」");}
     inst._docnote=unsure;
     r[fmId].push(inst);
     try{if(typeof DEDUP!=="undefined")DEDUP.sync(id);}catch(e){console.error(e);}   /* 新的一筆立刻依日期推定分類（放療目的、影像時間點） */
@@ -3209,8 +3257,8 @@ var DOCIMPORT=(function(){
     var dn=sameDoc(id,fmId,text);if(dn){slog("文件重貼 "+fmId+" "+id);return {dup:dn.n,doc:dn.doc,inst:dn.inst,force:function(){return apply(id,fmId,p,docDate,fileName,text,dn.n);}};}   /* 2026-11-25 C：同一份原文已貼過 → 不新增，也不動任何欄位 */
     return apply(id,fmId,p,docDate,fileName,text);}
   /* 這份原文是不是已經貼過（內容完全相同、而且那一筆還在）。只比保存下來的原文；原文沒存成或已刪的比不了，仍靠 dupOf 的日期比對提醒。 */
-  function sameDoc(id,fmId,text){var r=recOf(id),t=String(text||"").replace(/\r\n?/g,"\n").replace(/\s+$/,""),out=null;if(!t)return null;
-    (r.srcdocs||[]).forEach(function(d){if(!d.u||d.fm!==fmId||d.t!==t)return;(r[fmId]||[]).forEach(function(x,i){if(x._uid===d.u)out={n:i+1,doc:d,inst:x};});});return out;}
+  function sameDoc(id,fmId,text){var r=recOf(id),t=nz(text),out=null;if(!t)return null;
+    (r.srcdocs||[]).forEach(function(d){if(!d.u||d.fm!==fmId||nz(d.t)!==t)return;(r[fmId]||[]).forEach(function(x,i){if(x._uid===d.u)out={n:i+1,doc:d,inst:x};});});return out;}
   function pasteDialog(fmId){if(!needWho())return;var fm=FORM_BY[fmId];
     dialog({title:"貼上"+DOC_NAME[fmId]+"文字",msg:"從醫院系統複製整份報告文字貼到下面。系統會擷取欄位，並把原文加密保存在這位病人的紀錄裡，之後可以和欄位左右對照。",
       fields:[{k:"t",label:"報告全文",type:"textarea",req:1},{k:"d",label:"報告日期（民國或西元，選填）"}],ok:"擷取並新增一筆"}).then(function(v){if(!v)return;
@@ -3237,7 +3285,7 @@ var DOCIMPORT=(function(){
   /* 一次貼上只留一筆紀錄：同一輪裡有成功就不記失敗（例如先當病理讀不出、再當影像讀成功）；都失敗就只留第一個說得出種類的原因。 */
   var LOGQ=[],logWait=0;
   function slog(s){LOGQ.push(String(s));if(logWait)return;logWait=1;try{Promise.resolve().then(flushLog);if(typeof setTimeout==="function")setTimeout(flushLog,0);}catch(e){flushLog();}}
-  function flushLog(){logWait=0;var q=LOGQ;LOGQ=[];if(!q.length)return;var isF=function(x){return /^文件擷取失敗 /.test(x);},good=q.filter(function(x){return !isF(x);}),out=good.length?good.filter(function(x,i){return good.indexOf(x)===i;}):[q.filter(function(x){return !/^文件擷取失敗 any /.test(x);})[0]||q[0]];
+  function flushLog(){logWait=0;var q=LOGQ;LOGQ=[];if(!q.length)return;var isF=function(x){return /^文件擷取失敗 /.test(x);},good=q.filter(function(x){return !isF(x);}),out=good.length?good.filter(function(x,i){return /^文件核對 /.test(x)||good.indexOf(x)===i;}):[q.filter(function(x){return !/^文件擷取失敗 any /.test(x);})[0]||q[0]];
     out.forEach(function(x){try{if(typeof SEC!=="undefined"&&SEC.secLog)SEC.secLog(x);}catch(e){}});}
   function sameFieldVal(a,b){return Array.isArray(a)&&Array.isArray(b)?a.slice().sort().join(",")===b.slice().sort().join(","):String(a)===String(b);}
   function applyCore(id,parsed,label,doc,kind){var r=recOf(id),c=r.core_abstraction,filled=[],conf=[],same=[],keys=[],hs=[];
@@ -3253,13 +3301,14 @@ var DOCIMPORT=(function(){
       r.pathindex={at:stamp(),items:eso,others:other.map(function(x){return {report_no:x.report_no,date:x.date,diagnosis:x.diagnosis.slice(0,120)};})};
       logChange("pathology_specimen","貼入病理清單："+eso.length+" 份食道相關、"+other.length+" 份其他");var dp=keep(id,{k:"pathlist",fm:"pathology_specimen",via:src,d:docDate,t:text});slog("文件擷取 pathlist "+id+" 帶入"+eso.length);persist(true);return {kind:"pathlist",eso:eso.length,other:other.length,doc:dp,skip:dp?"":lastSkip};}
     if(k==="egd"){var eg=DOCP.parseEGD(text);if(!eg.ok){slog("文件擷取失敗 egd "+id+" 讀不出");return null;}var r2=recOf(id),core2=null,de=keep(id,{k:"egd",fm:"core_abstraction",via:src,d:docDate,t:text}),se=de?"":lastSkip;
-      if(eg.meta.postop){r2.followup_egd=r2.followup_egd||[];r2.followup_egd.push({date:eg.meta.date||docDate||"",at:stamp(),impression:eg.meta.impression.slice(0,6),stricture:!!eg.meta.stricture,dilation:!!eg.meta.dilation});
+      if(eg.meta.postop&&de&&lastReused){eg.meta.repaste=1;slog("文件重貼 egd "+id);}
+      else if(eg.meta.postop){r2.followup_egd=r2.followup_egd||[];r2.followup_egd.push({date:eg.meta.date||docDate||"",at:stamp(),impression:eg.meta.impression.slice(0,6),stricture:!!eg.meta.stricture,dilation:!!eg.meta.dilation});
         logChange("core_abstraction","術後追蹤胃鏡："+(eg.meta.impression[0]||"")+(eg.meta.stricture?"（吻合口狹窄）":""));slog("文件擷取 egd "+id+" 術後追蹤");persist(true);}
       else if(eg.fields.length)core2=applyCore(id,eg,"胃鏡報告",de,"egd");else slog("文件擷取失敗 egd "+id+" 無欄位");
       if(de&&!eg.meta.postop&&!core2){unkeep(id,de);de=null;se="";}
       return {doc:de,skip:se,kind:"egd",fmId:"core_abstraction",postop:eg.meta.postop,core:core2,meta:eg.meta};}
     if(k==="serology"){var sp=DOCP.parseSerology(text);if(!sp.ok){slog("文件擷取失敗 serology "+id+" 讀不出");return null;}var ds=keep(id,{k:"serology",fm:"core_abstraction",via:src,d:docDate,t:text}),ss=ds?"":lastSkip,cr=applyCore(id,sp,"肝炎血清報告",ds,"serology");if(!cr){unkeep(id,ds);return null;}return {kind:"serology",fmId:"core_abstraction",core:cr,doc:ds,skip:ss};}
-    if(k==="labs"){var r3=recOf(id),t0=typeof firstTxDate==="function"?firstTxDate(r3):"",an=labAnchor(r3,id),done3=(r3.core_abstraction||{})._s===2||!!r3.sign,lb=DOCP.parseLabs(text,{before:t0,around:an.k==="dx"?an.dx:""});if(!lb.ok){slog("文件擷取失敗 labs "+id+" 讀不出");return null;}
+    if(k==="labs"){var r3=recOf(id),t0=typeof firstTxDate==="function"?firstTxDate(r3):"",an=labAnchor(r3,id),done3=(r3.core_abstraction||{})._s===2||!!r3.sign,lb=DOCP.parseLabs(text,{before:t0,around:an.k==="dx"?an.dx:""});if(!lb.ok){slog("文件擷取失敗 labs "+id+" 讀不出");FAIL_NOTE=lb.note&&/Tab/.test(lb.note)?lb.note:"";return null;}
       var oldL=r3.labs||null,oldA=oldL?prevLabAuto(r3):{};
       /* 2026-12-12 W-48（主持人同意）：檢驗表分次貼（血液一張、生化一張）時合併，不再以後貼的取代先貼的。同一天同一項目以後貼的為準；基礎值改從合併後的全部檢驗挑。 */
       var rowKey=function(d,t){return d+"|"+String(t).toLowerCase();},seenK={};lb.meta.rows.forEach(function(x){seenK[rowKey(x.date,x.test)]=1;});
@@ -3278,15 +3327,40 @@ var DOCIMPORT=(function(){
       r3.labs.auto=la;logChange("core_abstraction","貼入檢驗累積表："+lb.meta.rows.length+" 個值"+(carried.length?"（併入先前貼的 "+carried.length+" 個值）":"")+"、"+lb.meta.dates.length+" 個日期"+(lb.meta.mode==="pre_tx"?"（取治療前最近一次 "+lb.meta.base+"）":lb.meta.mode==="no_tx_dx"?"（"+(lb.meta.dxSrc==="registry"?"依癌登治療路徑暫定未治療":"未接受治療")+"，取診斷日前後 30 天內最近一次 "+lb.meta.base+"）":lb.meta.mode==="no_tx_none"?"（"+(lb.meta.dxSrc==="registry"?"依癌登治療路徑暫定未治療":"未接受治療")+"，診斷日前後 30 天內無檢驗，基礎值未帶入）":lb.meta.mode==="hold"?"（有治療但尚未登錄治療開始日，基礎值先不帶入）":""));persist(true);
       return {kind:"labs",fmId:"core_abstraction",core:cl,meta:lb.meta,doc:dl,skip:sl};}
     if(!KIND_FM[k])return null;var res=fromText(id,KIND_FM[k],text,docDate||"",src||"貼上文字",k==="imaging");return res?{kind:k,fmId:KIND_FM[k],res:res}:null;}
-  function pasteAny(){if(!needWho())return;
+  function pasteAny(){if(!needWho())return;noReset();
     dialog({title:"貼上任何報告",msg:"可貼入下列任一種內容：病理報告、胃鏡、放療摘要、PD-L1 報告、CT／PET／EUS 分期報告、B／C 型肝炎血清報告、檢驗報告累積表、病理清單。系統將自動辨識，並在對應分頁新增一筆。化療明細表請以 QRP 檔匯入。\n\n貼入的原文會加密保存在這位病人的紀錄裡，之後可以和欄位左右對照。",
       fields:[{k:"t",label:"報告全文",type:"textarea",req:1},{k:"d",label:"報告日期（選填）"}],ok:"辨識並擷取"}).then(function(v){if(!v)return;var d=v.d?parseDate(v.d).iso:"";
+      var parts=typeof DOCP.splitReports==="function"?DOCP.splitReports(v.t):[v.t];
+      if(parts.length>1){pasteMulti(parts).then(function(sp){if(!sp){pasteOneAny(v.t,d);return;}
+          if(sp==="cancel")return;flushLog();
+          var outs=parts.map(function(p1){var o=null,k=DOCP.detect(p1);try{o=pasteAnyText(cur,p1,"");}catch(e){console.error(e);}flushLog();return {k:k,o:o};});   /* 每一份各自寫一筆結果（失敗的也留）；視窗上填的報告日期不套到各份（各份有自己的日期） */
+          slog("文件擷取 多份 "+cur+" "+parts.length);showMulti(outs);});return;}
+      pasteOneAny(v.t,d);});}
+  function pasteMulti(parts){var NUM="①②③④⑤⑥⑦⑧⑨",names=parts.map(function(p1,i){return (NUM.charAt(i)||(i+1)+".")+" "+(KIND_NAME[DOCP.detect(p1)]||"報告")+"（"+p1.split("\n").filter(function(x){return x.trim();}).length+" 行）";});
+    var pr=dialog({title:"這次貼上的文字裡看起來有 "+parts.length+" 份報告",msg:names.join("\n")+"\n\n程式一次只讀一份：整段當成一份讀，只會新增一筆，另一份的內容會不見或混在一起。\n\n按「分開處理」：每一份各自辨識、各自新增。\n按「當成同一份」：照原樣整段讀（例如這其實是同一份報告的本文加補充報告）。",ok:"分開處理 "+parts.length+" 份"});
+    var no=$("#mNo"),cancelled=false;if(no){NO_OLD=NO_OLD||no.textContent||"取消";no.textContent="當成同一份";}
+    var bx=$("#mBody");if(bx&&typeof document.createElement==="function"){var pp=document.createElement("p");pp.style.margin="10px 0 0";pp.innerHTML='<button class="btn mini" type="button" id="mCancelPaste">取消，這次先不貼</button>';bx.appendChild(pp);var cb=$("#mCancelPaste",pp);if(cb)cb.onclick=function(){cancelled=true;if(no)no.click();};}
+    return pr.then(function(v){noReset();return cancelled?"cancel":!!v;});}
+  var NO_OLD="";function noReset(){var no=$("#mNo");if(no&&NO_OLD&&no.textContent==="當成同一份")no.textContent=NO_OLD;}
+  function multiLine(x){var o=x.o,nm=KIND_NAME[x.k]||"報告";if(!o)return nm+(x.k==="rt"?"：讀不出治療日期與劑量，沒有新增療程；原文已保存並標記「程式讀不懂」，請到放療療程對照原文手動登錄":"：讀不出來，沒有新增（請單獨再貼一次，或手動登錄）");
+    if(o.kind==="labs")return nm+"："+(o.core&&o.core.filled.length?"帶入 "+o.core.filled.length+" 個基礎檢驗欄位":"檢驗值已保存，沒有新帶入的欄位")+(o.core&&o.core.conf.length?"，"+o.core.conf.length+" 項與已填值不一致":"");
+    if(o.kind==="egd")return nm+"："+(o.postop?(o.meta.repaste?"術後追蹤胃鏡，已經貼過，沒有再記":"術後追蹤胃鏡，已記入病人紀錄"):(o.core?"帶入 "+o.core.filled.length+" 個核心補登欄位":"沒有可帶入的欄位"));
+    if(o.kind==="pathlist")return nm+"：已建立病理索引";
+    if(o.kind==="serology")return nm+"："+(o.core?"帶入 "+o.core.filled.length+" 個欄位":"沒有可帶入的欄位");
+    var res=o.res,fm=FORM_BY[o.fmId]||{name:nm};if(!res)return nm+"：已處理";
+    if(res.dup)return nm+"：已經貼過了（第 "+res.dup+" 筆"+fm.name+"），沒有再新增";
+    if(res.blank)return nm+"：新增一筆空白的"+fm.name+"（讀不出欄位，原文已保存，請手動填）";
+    return nm+"：新增一筆"+fm.name+"，帶入 "+res.set+" 個欄位"+(res.unsure&&res.unsure.length?"，"+res.unsure.length+" 項請核對":"");}
+  function showMulti(outs){var NUM="①②③④⑤⑥⑦⑧⑨";
+    dlgCv({title:"已分開處理 "+outs.length+" 份報告",info:1,msg:outs.map(function(x,i){return (NUM.charAt(i)||(i+1)+".")+" "+multiLine(x);}).join("\n")+"\n\n請到各分頁逐筆核對；每一筆要特別核對的事項列在那一筆的上方。",ok:"知道了"}).then(function(){renderMain();});}
+  var FAIL_NOTE="";
+  function pasteOneAny(t,d){var v={t:t};FAIL_NOTE="";
       var k0=DOCP.detect(v.t),out=pasteAnyText(cur,v.t,d);if(!out&&k0==="rt")return;   /* 放療讀不出來：fromText 已用視窗說明 */
       if(!out&&FM_KIND[tab]){var r2=fromText(cur,tab,v.t,d,"貼上文字",k0==="imaging")   /* 「貼上任何報告」認不出種類的文字不建空白筆；要保存原文請用該分頁的「貼上…文字」按鈕 */;if(r2){report(r2,tab);return;}return;}
-      if(!out){slog("文件擷取失敗 any "+cur+" 認不出種類");toast(DOCP.detect(v.t)==="rt"?"這段看起來是放療資料，但不是院內放療摘要的格式，系統讀不出來，沒有新增任何紀錄。請到「放療療程」按「＋ 新增一筆」手動登錄":"無法辨識這段文字是哪一種報告");return;}
-      showAny(out);});}
+      if(!out){slog("文件擷取失敗 any "+cur+" 認不出種類");toast(DOCP.detect(v.t)==="rt"?"這段看起來是放療資料，但不是院內放療摘要的格式，系統讀不出來，沒有新增任何紀錄。請到「放療療程」按「＋ 新增一筆」手動登錄":(FAIL_NOTE||"無法辨識這段文字是哪一種報告"));return;}
+      showAny(out);}
   function showAny(out){
-      if(out.kind==="egd"){var msg=out.postop?"這是術後追蹤胃鏡（"+(out.meta.stricture?"有吻合口狹窄":"無狹窄")+(out.meta.dilation?"、建議擴張":"")+"）。已記入病人紀錄；待手術與併發症表單建立後，將轉入該表單。":
+      if(out.kind==="egd"){var msg=out.postop&&out.meta.repaste?"這份術後追蹤胃鏡已經貼過了（內容和保存的原文相同），所以沒有再記一筆。":out.postop?"這是術後追蹤胃鏡（"+(out.meta.stricture?"有吻合口狹窄":"無狹窄")+(out.meta.dilation?"、建議擴張":"")+"）。已記入病人紀錄；待手術與併發症表單建立後，將轉入該表單。":
           (out.core?"帶入："+(out.core.filled.join("、")||(out.core.same&&out.core.same.length?"無（與已填值一致："+out.core.same.join("、")+"）":"無（欄位已有值）"))+(out.core.conf.length?"\n\n與已填值不一致，未覆蓋：\n・"+out.core.conf.join("\n・"):""):"此份胃鏡報告無可帶入的欄位（無距門齒距離）")+"\n\n請到核心補登「① 首次內視鏡報告」核對。";msg+=keptMsg(out);
         dlgCv({title:"胃鏡報告",info:1,msg:msg,ok:(!out.postop&&out.core&&out.core.keys.length)?"去核對帶入的欄位":"關閉"}).then(function(){tab="core_abstraction";renderMain();if(out.doc)openPane(out.doc.id);showCore(out.core&&out.core.keys);});return;}
       if(out.kind==="serology"){dlgCv({title:"已帶入肝炎血清結果",info:1,msg:"帶入："+(out.core.filled.join("、")||(out.core.same&&out.core.same.length?"無（與已填值一致："+out.core.same.join("、")+"）":"無"))+(out.core.conf.length?"\n\n與已填值不一致，未覆蓋：\n・"+out.core.conf.join("\n・"):"")+"\n\n請到核心補登「⑥ 病毒性肝炎」核對。"+keptMsg(out),ok:out.core.keys.length?"去核對帶入的欄位":"關閉"}).then(function(){tab="core_abstraction";renderMain();if(out.doc)openPane(out.doc.id);showCore(out.core&&out.core.keys);});return;}
@@ -3389,7 +3463,15 @@ var DOCIMPORT=(function(){
       ix.items.map(function(x){var done=(r.pathology_specimen||[]).some(function(pth){return pth.path_report_no&&pth.path_report_no===x.report_no;});return '<tr><td class="mono">'+esc(x.report_no)+'</td><td>'+esc(x.date||"")+'</td><td>'+esc(x.diagnosis)+'</td><td>'+(done?'✓':'<span class="desc">尚未</span>')+'</td></tr>';}).join("")+'</tbody></table></div>'+
       (ix.others&&ix.others.length?'<p class="desc">其他部位報告 '+ix.others.length+' 份（例如 '+esc(ix.others[0].diagnosis.slice(0,60))+'…）— 若為其他原發癌請登在「其他原發癌」</p>':'');
     area.insertBefore(d,area.firstChild);}
-  return {labRowsOf:labRowsOf,labDropDoc:labDropDoc,flushLog:flushLog,labBarState:labBarState,labAnchor:labAnchor,labAuto:labAuto,labAutoDue:labAutoDue,fromText:fromText,bar:bar,pdfText:pdfText,pasteAny:pasteAny,pasteAnyText:pasteAnyText,rebaseLabs:rebaseLabs,spineBar:spineBar,indexBox:indexBox,fileToText:fileToText,importFile:importFile,showAny:showAny,hint:hint,HINTS:HINTS,events:events,note:note,STUCK:STUCK,KIND_NAME:KIND_NAME,FM_KIND:FM_KIND,src:{open:openPane,close:closePane,isOpen:function(){return !!PANE;},DOC_MAX:DOC_MAX,REC_MAX:REC_MAX}};
+  function qcStats(r,src,u,core){var last={},o={same:0,chg:0,clr:0,n:0};
+    (r.imports||[]).forEach(function(ev){(ev.h||[]).forEach(function(h){if(!h.f||h.v===undefined)return;if(core?(ev.fm==="core_abstraction"||h.c):((ev.u||"")===u&&!h.c))last[h.f]=h.v;});});
+    Object.keys(last).forEach(function(f){var cv=src[f];o.n++;if(cv==null||cv===""||(Array.isArray(cv)&&!cv.length))o.clr++;else if(sameFieldVal(cv,last[f]))o.same++;else o.chg++;});return o.n?o:null;}
+  var QCSEEN={};function qcSeen(r){try{["staging_imaging","rt_course","pathology_specimen","biomarker"].forEach(function(f){(r[f]||[]).forEach(function(x){if(x&&x._uid&&x._s===2&&!x._qc)QCSEEN[x._uid]=1;});});if(r.core_abstraction&&r.core_abstraction._s===2&&!r.core_abstraction._qc)QCSEEN["core:"+cur]=1;}catch(e){}}
+  function qcLog(fmId){var r=recOf(cur),fm=FORM_BY[fmId];if(!r||!fm)return;var one=function(src,u,core){if(!src||src._s!==2||src._qc)return;if(QCSEEN[core?"core:"+cur:u]){src._qc=1;return;}   /* 畫面上早就是完成的（這一版之前完成的）：不補記 */var q=qcStats(r,src,u,core);if(!q)return;src._qc=1;slog("文件核對 "+fmId+" "+cur+" 照用"+q.same+" 改值"+q.chg+" 清空"+q.clr);};
+    if(fm.rep)(r[fmId]||[]).forEach(function(x){if(x&&x._uid)one(x,x._uid,false);});else if(fmId==="core_abstraction")one(r.core_abstraction,"",true);}
+  /* W-49 量測盲點：貼上紀錄只知道「有沒有帶入」，不知道「帶得對不對」。標記完成時再記一筆：報告帶入的欄位中，登錄人員照用幾欄、改掉幾欄、清空幾欄。 */
+  try{if(typeof logChange==="function"){var _lc0=logChange;logChange=function(f,w){var rv=_lc0.apply(this,arguments);try{if(w==="標記一筆完成"||w==="標記完成")qcLog(f);}catch(e){console.error(e);}return rv;};}}catch(e){}
+  return {qcSeen:qcSeen,qcStats:qcStats,qcLog:qcLog,nearDoc:nearDoc,pasteMulti:pasteMulti,multiLine:multiLine,labRowsOf:labRowsOf,labDropDoc:labDropDoc,flushLog:flushLog,labBarState:labBarState,labAnchor:labAnchor,labAuto:labAuto,labAutoDue:labAutoDue,fromText:fromText,bar:bar,pdfText:pdfText,pasteAny:pasteAny,pasteAnyText:pasteAnyText,rebaseLabs:rebaseLabs,spineBar:spineBar,indexBox:indexBox,fileToText:fileToText,importFile:importFile,showAny:showAny,hint:hint,HINTS:HINTS,events:events,note:note,STUCK:STUCK,KIND_NAME:KIND_NAME,FM_KIND:FM_KIND,src:{open:openPane,close:closePane,isOpen:function(){return !!PANE;},DOC_MAX:DOC_MAX,REC_MAX:REC_MAX}};
 })();
 
 /* 2026-12-06 療程推定（主持人：「甚麼事件決定了病人療程」）。登錄人員只登事實（哪一天、做了什麼、多少量），分類由這裡依日期先後推定。
@@ -9102,7 +9184,7 @@ return {onSession:onSession,onLock:onLock,loadFromBackup:loadFromBackup,count:fu
   _t:{planImport:planImport,impScan:impScan,impFactId:impFactId,timelineSvg:timelineSvg,toIso:toIso,isoOk:isoOk,parseDates:parseDates,expandDoses:expandDoses,normDrug:normDrug,list:function(){return LIST;},cur:function(){return CD;},sums:function(){return SUMS;},today:today,TL:IRAE_TL,SC:IRAE_SCHEMA}};
 })();
 
-window.__build="2026-12-12 10:33 05d2074 nas 7d5228·3ae239·6d4a84";
+window.__build="2026-12-12 12:40 52ed6e6 nas 7d5228·3ae239·6d4a84";
 
 /* ---- 寫入失敗的常駐橫幅（2026-10-10，P0）----
    toast 3.4 秒就不見了，不適合用來講「你的變更沒有存上去」。這支讓各模組把那類訊息改走
