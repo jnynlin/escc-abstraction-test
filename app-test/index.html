@@ -306,6 +306,7 @@ h3{font-size:1rem;color:var(--ink);}
 .failbar{position:sticky;top:0;z-index:41;background:#FDECEC;color:#8a1c1c;border-bottom:1px solid #F0B4B4;padding:8px 16px;font-size:.95rem;display:flex;gap:10px;align-items:center;flex-wrap:wrap;}.failbar b{font-weight:700;} .failbar .btn{min-height:36px;}@media (max-width:880px),(pointer:coarse){.failbar .btn{min-height:44px;}}
 .failbar[hidden]{display:none!important;}
 .lkbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--well,#EEF1F0);border:1px solid var(--rule);border-radius:6px;padding:8px 12px;margin:0 0 12px;font-size:.92rem;} .lkbar span{flex:1 1 16em;}
+.unkbox{margin:6px 0 10px;}.unkd{border:1px solid var(--rule);border-radius:8px;padding:6px 10px;}.unkd summary{cursor:pointer;}.unkinc{display:inline-flex;gap:6px;align-items:center;margin:2px 8px 2px 0;}
 .donetag{font-size:.82rem;padding:0 8px;border-radius:10px;border:1px solid var(--rule);color:var(--soft);white-space:nowrap;align-self:center;}
 .lkd .f input:disabled,.lkd .f select:disabled,.lkd .f textarea:disabled,.lkd .f .opts button:disabled{opacity:.55;cursor:not-allowed;} .lkd .f>label,.lkd .f .lab{color:var(--soft);} 
 @media (pointer:coarse),(max-width:560px){.prom .btn,.prom select,.prom .fbtn,.bar .btn,.bar summary.btn,.pm-menu .btn,#modal .acts .btn,.pm-mback{min-height:44px!important;} .prom select{max-width:100%;} #pmScope{min-width:0;width:100%;} .prom .info{min-width:44px;} .prom details:not(.pm-more)>summary{padding-top:11px;padding-bottom:11px;} .pm-menu label{min-height:44px;} .pm-menu label input[type=checkbox]{width:22px;height:22px;}}  /* 2026-10-21 觸控點擊目標至少 44px（Apple 44pt／Material 48dp／WCAG 2.5.5）；「已電聯」整列可點 */
@@ -468,7 +469,7 @@ tr.ir-new td{animation:irflash 2.6s ease-out;} @keyframes irflash{from{backgroun
   <h1>ESCC 病歷摘錄工作台</h1>
   <span class="sp"></span>
   <input id="who" type="hidden"><select id="role" hidden><option value="abstractor">登錄人員</option><option value="physician">醫師</option><option value="auditor">稽核員</option></select>
-  <span class="sync" id="sync"></span><span class="chip" id="chip"></span><span class="buildmark" id="buildmark" title="建置版本（回報問題時請一起提供）">2026-12-15 21:57 d1fa82d nas 7d5228·3ae239·6d4a84</span><button class="btn" type="button" id="bSwitch" hidden>切換作業</button><button class="btn" type="button" id="bAssign" hidden>分派病人</button><button class="btn" type="button" id="bUsers" hidden>帳號管理</button><button class="btn" type="button" id="bRec" hidden>復原碼</button><button class="btn" type="button" id="bPw">變更密碼</button><button class="btn" type="button" id="bLock">登出</button>
+  <span class="sync" id="sync"></span><span class="chip" id="chip"></span><span class="buildmark" id="buildmark" title="建置版本（回報問題時請一起提供）">2026-12-16 21:29 5e6c9fc nas 7d5228·3ae239·6d4a84</span><button class="btn" type="button" id="bSwitch" hidden>切換作業</button><button class="btn" type="button" id="bAssign" hidden>分派病人</button><button class="btn" type="button" id="bUsers" hidden>帳號管理</button><button class="btn" type="button" id="bRec" hidden>復原碼</button><button class="btn" type="button" id="bPw">變更密碼</button><button class="btn" type="button" id="bLock">登出</button>
   <div class="menu" id="menu">
     <button class="btn" type="button" id="bMenu" aria-haspopup="true">資料 ▾</button>
     <div class="dd" role="menu">
@@ -2305,9 +2306,10 @@ var CHEMO=(function(){
   var ROW=new RegExp("^(?<code>"+CODE+")\\s+(?<start>\\d{7})\\s+(?<stop>\\d{7})\\s+(?<drug>.+)\\s+(?<dose>\\d+(?:\\.\\d+)?)\\s+(?<unit>[A-Za-z]+)\\s+"+
     "(?<qty>\\d+(?:\\.\\d+)?)\\s+(?<qunit>[A-Za-z]+)\\s*(?<freq>(?:QD|QW|QOD|BID|TID|QID|STAT|ST|ONCE|PRN|HS|Q\\d+[HDW])\\b.*)?$");
   var KEY_NAME={"1":"Cisplatin","2":"Carboplatin","3":"Oxaliplatin","4":"5-FU","5":"Capecitabine","6":"UFT","7":"TS-1","8":"Leucovorin","9":"Paclitaxel","10":"Docetaxel","11":"Cetuximab","12":"Nivolumab","13":"Pembrolizumab","88":"其他"};
-  var NAME_FALLBACK=[[/cisplatin|cddp/i,"1"],[/carboplatin/i,"2"],[/oxaliplatin/i,"3"],[/fluorouracil|5-?fu/i,"4"],[/capecitabine|xeloda/i,"5"],[/\buft\b|tegafur/i,"6"],
-    [/ts-?1|s-1\b|gimeracil/i,"7"],[/leucovorin|folinic/i,"8"],[/paclitaxel/i,"9"],[/docetaxel/i,"10"],[/cetuximab/i,"11"],[/nivolumab/i,"12"],[/pembrolizumab/i,"13"]];
+  var NAME_FALLBACK=[[/cisplatin|cddp/i,"1"],[/carboplatin|paraplatin/i,"2"],[/oxaliplatin|eloxatin/i,"3"],[/fluorouracil|5-?fu/i,"4"],[/capecitabine|xeloda/i,"5"],[/\buft\b|tegafur|ufur|uftoral/i,"6"],
+    [/\bts-?1\b|\bs-1\b|gimeracil/i,"7"],[/leucovorin|folinic/i,"8"],[/paclitaxel|taxol|abraxane/i,"9"],[/docetaxel|taxotere/i,"10"],[/cetuximab|erbitux/i,"11"],[/nivolumab|opdivo/i,"12"],[/pembrolizumab|keytruda/i,"13"]];
   var SUPPORTIVE=/akynzeo|aprepitant|emend|ondansetron|granisetron|palonosetron|dexamethasone|filgrastim|g-csf|pegfilgrastim|normal saline|mannitol/i;
+  var OTHER_AC=/gemcitabine|gemzar|irinotecan|campto|vinorelbine|navelbine|etoposide|methotrexate|bleomycin|mitomycin|epirubicin|doxorubicin|ifosfamide|cyclophosphamide|nedaplatin|tislelizumab|camrelizumab|toripalimab|sintilimab|serplulimab|atezolizumab|durvalumab|avelumab|ipilimumab|tremelimumab|ramucirumab|trastuzumab|bevacizumab|afatinib|lenvatinib|anlotinib|apatinib|gefitinib|erlotinib|pemetrexed|alimta|vincristine|vinblastine|hydroxyurea|trifluridine|tipiracil|lonsurf|nimotuzumab|tiragolumab|zolbetuximab|cemiplimab|dostarlimab|tecentriq|imfinzi|bavencio|yervoy|cyramza|herceptin|enhertu|avastin|lipo-?dox|bleocin|irinotecan|onivyde/i,INC={};
   var SAME_CLASS=[["1","2","3"],["9","10"],["4","5","6","7"]], MAINT=["5","6","7","11","12","13"];
   var CYCLE_WINDOW=6, NEW_LINE_GAP=60, CONTINUE_WINDOW=42;
   var DMAP={};(typeof DRUG_MAP!=="undefined"?DRUG_MAP:[]).forEach(function(r){DMAP[r.code]=r;});
@@ -2371,9 +2373,10 @@ var CHEMO=(function(){
   function day(d){return Date.UTC(+d.slice(0,3)+1911,+d.slice(3,5)-1,+d.slice(5,7))/86400000;}
   function iso(n){var d=new Date(n*86400000);return d.getUTCFullYear()+"-"+pad(d.getUTCMonth()+1)+"-"+pad(d.getUTCDate());}
   function classify(r){var m=DMAP[r.code];if(m)return [m.drug_key||null,m.category,false];
-    if(SUPPORTIVE.test(r.drug))return [null,"supportive",true];
     for(var i=0;i<NAME_FALLBACK.length;i++)if(NAME_FALLBACK[i][0].test(r.drug))return [NAME_FALLBACK[i][1],"anticancer",true];
-    return ["88","unknown",true];}
+    if(INC[r.code]||OTHER_AC.test(r.drug))return ["88","anticancer",true];
+    if(SUPPORTIVE.test(r.drug))return [null,"supportive",true];
+    return [null,"unknown",true];}
   function regimenOf(S0,interval){
     var S=minus(S0,{"88":1}),weekly=interval!==null&&interval<=10,chemo=minus(S,{"11":1,"12":1,"13":1}),has=function(k){return !!S[k];},eq=function(a){return size(S)===a.length&&a.every(has);};
     if(has("12"))return [size(chemo)?"chemo_nivo":"nivo",""];
@@ -2395,10 +2398,11 @@ var CHEMO=(function(){
     return ["other",keys(S).map(function(k){return KEY_NAME[k];}).join("＋")||"不明"];
   }
   function nm(s){return keys(s).map(function(k){return KEY_NAME[k];}).join("、");}
-  function buildLines(rows,bsa){
-    var unmapped={},adm=[];
+  function buildLines(rows,bsa,inc){INC=inc||{};
+    var unmapped={},adm=[],unk=[];
     rows.forEach(function(r){var c=classify(r),key=c[0],cat=c[1];
       if(c[2]&&!DMAP[r.code])unmapped[r.code]=[r.code,r.drug,cat];
+      if(cat==="unknown"){try{var ud=day(r.start),ue=day(r.stop);if(ud===ud)unk.push({c:r.code,n:r.drug,d:ud,e:ue===ue&&ue>=ud?ue:ud});}catch(e){}return;}
       if(cat==="supportive"||key===null)return;
       var dm=/x\s*(\d+)\s*天/.exec(r.freq),nd=dm?+dm[1]:1;
       adm.push({date:day(r.start),stop:day(r.stop),key:key,dose:r.dose?parseFloat(r.dose):null,unit:r.unit,selfpay:r.drug.charAt(0)==="自",
@@ -2437,7 +2441,7 @@ var CHEMO=(function(){
     var out=lines.map(function(L){
       var K=union.apply(null,L.cycles.map(function(c){return c.keys;})),adms=[];L.cycles.forEach(function(c){adms=adms.concat(c.adm);});
       var counts=new Map();adms.forEach(function(a){counts.set(a.key,(counts.get(a.key)||0)+1);});
-      var nont=new Map();counts.forEach(function(v,k){if(["11","12","13"].indexOf(k)<0)nont.set(k,v);});
+      var nont=new Map();counts.forEach(function(v,k){if(["11","12","13","88"].indexOf(k)<0)nont.set(k,v);});
       var pool=nont.size?nont:counts,backbone=null,bv=-1;pool.forEach(function(v,k){if(v>bv){bv=v;backbone=k;}});
       var starts=Object.keys(setOf(adms.filter(function(a){return a.key===backbone;}).map(function(a){return String(a.date);}))).map(Number).sort(function(a,b){return a-b;});
       var iv=[];for(var i=1;i<starts.length;i++)iv.push(starts[i]-starts[i-1]);
@@ -2452,18 +2456,18 @@ var CHEMO=(function(){
         if(rg[0]==="cis_q3w"&&m2<50)flags.push("cisplatin 中位 "+m2+" mg/m² 偏低,與三週方案不符,請確認");
         if(rg[0]==="cis_weekly"&&m2>50)flags.push("cisplatin 中位 "+m2+" mg/m² 偏高,與每週方案不符,請確認");}
       if(reduced.length)flags.push("偵測到減量："+reduced.join("、")+"（之後週期劑量低於參考劑量 85%，已校正體表面積；請確認）");
-      if(K["88"]){var oth=[],seen={};adms.forEach(function(a){if(a.key==="88"&&!seen[a.code]){seen[a.code]=1;oth.push(a.drug+"(醫令代碼 "+a.code+")");}});
-        flags.push("含 ESCC 清單外的藥:"+oth.join("、")+"。若是抗癌藥,請在「其他抗癌藥名稱」填寫;若不是抗癌藥,這份明細表的草稿都先不要採用,回報主持人");}
+      var othN=[];if(K["88"]){var oth=[],seen={};adms.forEach(function(a){if(a.key==="88"&&!seen[a.code]){seen[a.code]=1;oth.push(a.drug+"(醫令代碼 "+a.code+")");var cn=acName(a.drug);if(othN.indexOf(cn)<0)othN.push(cn);}});
+        flags.push("含 ESCC 清單外的抗癌藥:"+oth.join("、")+"。採用後「其他抗癌藥名稱」會帶入藥名,請核對;若其實不是抗癌藥,先不要採用,回報主持人");}
       var dm2={};per.forEach(function(v,k){dm2[KEY_NAME[k]]=v;});
       return {line_start:iso(Math.min.apply(null,adms.map(function(a){return a.date;}))),line_end:iso(Math.max.apply(null,L.cycles.map(function(c){return c.end;}))),
-        line_regimen:rg[0],line_regimen_other:rg[1],line_drugs:keys(K),line_cycles:starts.length,backbone:KEY_NAME[backbone],median_interval_days:interval,
+        line_regimen:rg[0],line_regimen_other:rg[1],line_drugs:keys(K),line_drugs_other:othN.join("、"),others:(function(){var a=Math.min.apply(null,adms.map(function(x){return x.date;})),b=Math.max.apply(null,L.cycles.map(function(c){return c.end;})),s={},o=[];unk.forEach(function(u){if(u.d<=b&&u.e>=a&&!s[u.c]){s[u.c]=1;o.push({c:u.c,n:u.n});}});return o;})(),line_cycles:starts.length,backbone:KEY_NAME[backbone],median_interval_days:interval,
         line_dose_m2:per.has(backbone)?pyRound1(median(per.get(backbone))):null,line_oral_days:oral||null,dose_mg_m2:dm2,line_dose_red:reduced.length?"1":"",
         line_modification:L.mod||"",line_selfpay:selfpay,line_setting_hint:L.maint?"8":"",line_source:"1",flags:flags};
     });
-    return {lines:out,unmapped:Object.keys(unmapped).sort().map(function(k){return unmapped[k];})};
+    return {lines:out,unmapped:Object.keys(unmapped).sort().map(function(k){return unmapped[k];}),unknown:(function(){var m={},o=[];unk.forEach(function(u){var x=m[u.c];if(!x){x=m[u.c]={c:u.c,n:u.n,a:u.d,b:u.e,k:0};o.push(x);}x.a=Math.min(x.a,u.d);x.b=Math.max(x.b,u.e);x.k++;});return o.map(function(x){return {c:x.c,n:x.n,a:iso(x.a),b:iso(x.b),k:x.k};});})()};
   }
   function convertBuffer(buf){var lines=qrpLines(buf),p=parseSheet(lines),bsa=p.header.bsa?parseFloat(p.header.bsa):null,b=buildLines(p.rows,bsa);
-    return {header:p.header,rows:p.rows,n_rows:p.rows.length,unparsed:p.unparsed,lines:b.lines,unmapped:b.unmapped};}
+    return {header:p.header,rows:p.rows,n_rows:p.rows.length,unparsed:p.unparsed,lines:b.lines,unmapped:b.unmapped,unknown:b.unknown};}
 
   /* ---- import UI ---- */
   function normChart(c){return String(c||"").replace(/^0+/,"");}
@@ -2481,9 +2485,10 @@ var CHEMO=(function(){
         if(s.role==="abstractor"&&(DB.assign||{})[id]!==s.uid){res.status="非分派給您的病人";res.sid=id;return res;}
         var rec=recOf(id),old=(rec.chemo&&rec.chemo.drafts)||[];
         var keep=old.filter(function(d){return d.status!=="pending";});
-        var have=rec.systemic_line||[],fresh=r.lines.filter(function(l){return !have.some(function(x){return x.line_start===l.line_start&&(x.line_end||"")===(l.line_end||"")&&x.line_regimen===l.line_regimen;});});res.already=r.lines.length-fresh.length;var drafts=fresh.map(function(l){return Object.assign({_did:uid("d"),status:"pending"},l);});
-        rec.chemo={at:stamp(),by:s.name,file:f.name,rows:r.n_rows,bsa:r.header.bsa,bsa_date:r.header.bsa_date,diagnosis:r.header.diagnosis,drafts:keep.concat(drafts),src:(r.rows||[]).slice(0,1500).map(function(x){return {c:x.code,s:x.start,e:x.stop,n:x.drug,d:x.dose,u:x.unit,f:x.freq||""};})};
-        res.sid=id;res.drafts=drafts.length;res.status=drafts.length?"已產生草稿"+(res.already?"（另有 "+res.already+" 條先前已採用，未重複列出）":""):(res.already?"這份明細表的治療線先前都已採用，沒有新的草稿":"已產生草稿");
+        var inc=(rec.chemo&&rec.chemo.inc)||{};if(Object.keys(inc).length){var b2=buildLines(r.rows,r.header.bsa?parseFloat(r.header.bsa):null,inc);r.lines=b2.lines;r.unknown=b2.unknown;}
+        var fresh=freshOf(rec,r.lines,[]);res.already=r.lines.length-fresh.length;var drafts=fresh.map(function(l){return Object.assign({_did:uid("d"),status:"pending"},l);});
+        rec.chemo={at:stamp(),by:s.name,file:f.name,rows:r.n_rows,bsa:r.header.bsa,bsa_date:r.header.bsa_date,diagnosis:r.header.diagnosis,drafts:keep.concat(drafts),unk:r.unknown||[],inc:inc,src:(r.rows||[]).slice(0,1500).map(function(x){return {c:x.code,s:x.start,e:x.stop,n:x.drug,d:x.dose,u:x.unit,f:x.freq||""};})};
+        res.sid=id;res.drafts=drafts.length;res.status=drafts.length?"已產生草稿"+(res.already?"（另有 "+res.already+" 條先前已採用，未重複列出）":""):(res.already?"這份明細表的治療線先前都已採用，沒有新的草稿":((r.unknown||[]).length?"沒有產生草稿：明細表裡的 "+r.unknown.length+" 種藥都不在抗癌藥清單內。請到這位病人的「治療線別」確認其中有沒有抗癌藥或試驗藥":"已產生草稿"));res.unk=(r.unknown||[]).length;
         rec.log.push({t:stamp(),by:s.name,role:s.role,f:"systemic_line",w:"匯入化療明細表 "+f.name+":"+r.n_rows+" 列 → "+drafts.length+" 條草稿"});
       }catch(e){res.status="解析失敗:"+e.message;}
       return res;});})).then(function(results){
@@ -2495,7 +2500,7 @@ var CHEMO=(function(){
     $("#main").innerHTML='<section class="sheet report"><h3>化療明細表匯入結果</h3><p class="desc">共 '+results.length+' 檔,'+ok+' 檔產生草稿。原始檔不保存；讀出的用藥列會加密存進該病人的紀錄，供對照。草稿在各病人的「治療線別」分頁,逐筆確認後才會成為正式資料。</p>'+
       '<div class="tw"><table><thead><tr><th>檔案</th><th>結果</th><th>病人</th><th>用藥列</th><th>草稿</th></tr></thead><tbody>'+
       results.map(function(r){return '<tr><td>'+esc(r.file)+'</td><td>'+esc(r.status)+(r.unmapped&&r.unmapped.length?'<br><small>未知醫令代碼:'+esc(r.unmapped.map(function(u){return u[0];}).join("、"))+'</small>':"")+'</td><td>'+
-        (r.sid&&r.drafts?'<button class="btn" type="button" data-open="'+esc(r.sid)+'">'+esc(r.sid)+'</button>':r.preview?'<button class="btn" type="button" data-prev="'+results.indexOf(r)+'">預覽解析結果</button>':esc(r.sid||"—"))+'</td><td>'+(r.rows||"—")+'</td><td>'+(r.drafts||(r.preview?r.preview.lines.length+"(僅預覽)":"—"))+'</td></tr>';}).join("")+
+        (r.sid&&(r.drafts||r.unk)?'<button class="btn" type="button" data-open="'+esc(r.sid)+'">'+esc(r.sid)+'</button>':r.preview?'<button class="btn" type="button" data-prev="'+results.indexOf(r)+'">預覽解析結果</button>':esc(r.sid||"—"))+'</td><td>'+(r.rows||"—")+'</td><td>'+(r.drafts||(r.preview?r.preview.lines.length+"(僅預覽)":"—"))+'</td></tr>';}).join("")+
       '</tbody></table></div></section>';
     $$("[data-open]",$("#main")).forEach(function(b){b.onclick=function(){tab="systemic_line";openPt(b.dataset.open);};});
     $$("[data-prev]",$("#main")).forEach(function(b){b.onclick=function(){renderPreview(results[+b.dataset.prev],results);};});
@@ -2509,7 +2514,7 @@ var CHEMO=(function(){
     $("#bPrevBack").onclick=function(){renderImportReport(results);};
   }
   function pickQrp(only){var inp=$("#fQrp");inp.onchange=function(){var fs=inp.files;if(!fs||!fs.length)return;
-    importFiles(fs,only).then(function(r){inp.value="";var mine=only&&r.length===1&&(r[0].drafts||r[0].already)&&r[0].sid===only;if(mine){tab="systemic_line";openPt(only);toast(r[0].drafts?"已產生 "+r[0].drafts+" 條草稿"+(r[0].already?"（另有 "+r[0].already+" 條先前已採用，沒有重複列出）":"")+"，請在下方逐筆核對後按「採用」或「略過」":"這份明細表的 "+r[0].already+" 條治療線先前都已採用，沒有新的草稿");setTimeout(function(){var d=document.querySelector("#main .draft");if(d)d.scrollIntoView({block:"center"});},80);}else renderImportReport(r);});};inp.click();}
+    importFiles(fs,only).then(function(r){inp.value="";var mine=only&&r.length===1&&(r[0].drafts||r[0].already||r[0].unk)&&r[0].sid===only;if(mine){tab="systemic_line";openPt(only);toast(r[0].drafts?"已產生 "+r[0].drafts+" 條草稿"+(r[0].already?"（另有 "+r[0].already+" 條先前已採用，沒有重複列出）":"")+"，請在下方逐筆核對後按「採用」或「略過」":(r[0].already?"這份明細表的 "+r[0].already+" 條治療線先前都已採用，沒有新的草稿":"沒有產生草稿：明細表裡的藥都不在抗癌藥清單內，請看下方「沒有計入治療線的藥」"));setTimeout(function(){var d=document.querySelector("#main .draft");if(d)d.scrollIntoView({block:"center"});},80);}else renderImportReport(r);});};inp.click();}
   function draftCard(d){
     var drugs=d.line_drugs.map(function(k){return KEY_NAME[k];}).join("、");
     var dm=Object.keys(d.dose_mg_m2||{}).map(function(k){var v=d.dose_mg_m2[k];return k+" "+pyRound1(median(v))+" mg/m²";}).join("、");
@@ -2518,25 +2523,56 @@ var CHEMO=(function(){
       '<div class="ib"><p class="desc">藥物:'+esc(drugs)+'・週期 '+d.line_cycles+'(主藥 '+esc(d.backbone)+(d.median_interval_days?',間隔中位 '+d.median_interval_days+' 天':"")+')'+(dm?'・'+esc(dm):"")+
       (d.line_oral_days?'・口服 '+d.line_oral_days+' 天':"")+'・給付:'+esc(lbl("line_selfpay",d.line_selfpay))+'</p>'+
       (d.flags.length?'<ul class="dflags">'+d.flags.map(function(f){return '<li>'+esc(f)+'</li>';}).join("")+'</ul>':"")+
-      (d.line_setting_hint==="8"?'<p class="desc">提示：依規則判斷屬維持治療</p>':"")+srcTable(d)+'</div></div>';
+      (d.line_setting_hint==="8"?'<p class="desc">提示：依規則判斷屬維持治療</p>':"")+
+      (d.others&&d.others.length?'<p class="desc doth">這段期間沒有計入的藥：'+esc(d.others.map(function(o){return o.n;}).join("、"))+'。止吐藥等支持性用藥不用處理；若其中有抗癌藥或試驗藥，請在上方「沒有計入治療線的藥」按「計入」。</p>':"")+srcTable(d)+'</div></div>';
   }
+  /* W-55：沒有計入治療線的藥。摘要列直接列藥名（助理不用點開就看得到有沒有抗癌藥）；點開可逐一「計入」。 */
+  function acName(n){var t=String(n||"").replace(/^\s*自費?\s*/,"").replace(/\s+(inj|tab|cap|sol|vial|\d).*$/i,"").trim();return t||String(n||"");}
+  function ovl(x,l){var a=x.line_start||"",b=x.line_end||a,c=l.line_start,d=l.line_end||c;return !!a&&a<=d&&b>=c;}
+  function sameLine(x,l){var dk=function(v){return (v||[]).slice().sort().join(",");};return x.line_start===l.line_start&&(x.line_end||"")===(l.line_end||"")&&x.line_regimen===l.line_regimen&&dk(x.line_drugs)===dk(l.line_drugs);}
+  /* 哪些草稿是新的：和已採用的治療線（或 skipped 裡略過的草稿）期間、處方、藥物都相同的不再列；和已採用的治療線期間重疊的加提示 */
+  function freshOf(rec,lines,skipped){var have=rec.systemic_line||[];
+    return lines.filter(function(l){return !have.some(function(x){return sameLine(x,l);})&&!skipped.some(function(x){return sameLine(x,l);});}).map(function(l){var n=[];have.forEach(function(x,i){if(ovl(x,l))n.push(i+1);});
+      if(n.length)l.flags=l.flags.concat(["和已採用的第 "+n.join("、")+" 筆治療線期間重疊。若是同一條線，請直接修改那一筆（藥物、起訖日），再把這張草稿按「略過」；確定是另一條線才按「採用」"]);return l;});}
+  /* W-55：沒有計入治療線的藥。摘要列直接列藥名（助理不用點開就看得到有沒有抗癌藥）；沒有草稿時預設展開；點開可逐一「計入」。 */
+  function unkBox(ch,pend){var u=ch.unk||[],inc=ch.inc||{},ik=Object.keys(inc);
+    if(!ch.unk&&(pend||[]).some(function(d){return (d.line_drugs||[]).indexOf("88")>=0;}))return '<p class="desc unkold"><b>這份明細表是程式更新前匯入的</b>，草稿裡的「其他」可能是止吐藥等支持性用藥。請重新匯入同一個 QRP 檔，草稿會重新產生（只計入抗癌藥）。</p>';
+    if(!u.length&&!ik.length)return "";
+    var names=u.slice(0,40).map(function(x){return x.n;}).join("、")+(u.length>40?"…等":"");
+    return '<div class="unkbox">'+(ik.length?'<p class="desc">已指認為抗癌藥／試驗藥、計入治療線：'+ik.map(function(c){return '<span class="unkinc">'+esc(inc[c])+'（'+esc(c)+'）<button class="btn" type="button" data-uninc="'+esc(c)+'">取消計入</button></span>';}).join("")+'</p>':"")+
+      (u.length?'<details class="unkd"'+((pend||[]).length?'':' open')+'><summary>沒有計入治療線的藥 '+u.length+' 種：'+esc(names)+'</summary><p class="desc">治療線只登抗癌藥（包括試驗藥）。止吐藥、類固醇、胃藥、輸液等不用處理。下面如果有抗癌藥或試驗藥，請按那一列的「計入」，草稿會重新產生。</p>'+
+        '<div class="tw"><table><thead><tr><th>藥名</th><th>醫令代碼</th><th>期間</th><th>列數</th><th></th></tr></thead><tbody>'+u.map(function(x){return '<tr><td style="text-align:left;white-space:normal">'+esc(x.n)+'</td><td>'+esc(x.c)+'</td><td>'+esc(x.a)+(x.b!==x.a?' → '+esc(x.b):'')+'</td><td>'+(+x.k||0)+'</td><td><button class="btn" type="button" data-inc="'+esc(x.c)+'">計入</button></td></tr>';}).join("")+'</tbody></table></div></details>':"")+'</div>';}
+  function setInc(code,on){
+    if(!needWho())return;var rec=recOf(cur),ch=rec.chemo;if(!ch)return;
+    if(!ch.src||!ch.src.length||(ch.rows&&ch.rows>ch.src.length)){toast("這份明細表沒有保存完整的原始列，請重新匯入同一個 QRP 檔後再操作");return;}
+    var u=(ch.unk||[]).filter(function(x){return x.c===code;})[0],name=on?(u?u.n:code):((ch.inc||{})[code]||code);
+    var go=function(){var inc=Object.assign({},ch.inc||{}),b;if(on)inc[code]=name;else delete inc[code];
+      try{b=buildLines(ch.src.map(function(x){return {code:x.c,drug:x.n,dose:x.d,unit:x.u,freq:x.f,start:x.s,stop:x.e};}),ch.bsa?parseFloat(ch.bsa):null,inc);}
+      catch(e){console.error(e);toast("重新產生草稿失敗，沒有變更。請重新匯入同一個 QRP 檔");return;}   /* 算不出來就什麼都不改 */
+      var keep=(ch.drafts||[]).filter(function(d){return d.status!=="pending";}),fresh=freshOf(rec,b.lines,keep.filter(function(d){return d.status==="skipped";}));
+      ch.inc=inc;ch.drafts=keep.concat(fresh.map(function(l){return Object.assign({_did:uid("d"),status:"pending"},l);}));ch.unk=b.unknown;
+      logChange("systemic_line",(on?"指認為抗癌藥／試驗藥，計入治療線：":"取消計入治療線：")+name+"（醫令代碼 "+code+"）");
+      try{SEC.secLog("指認抗癌藥 "+(on?"+":"-")+code+" "+cur+" "+String(name).slice(0,40));}catch(e){}
+      persist(true);renderForm();toast(on?"已計入，草稿已重新產生，請逐筆核對":"已取消計入，草稿已重新產生");};
+    if(on)ask("把「"+name+"」當作抗癌藥或試驗藥，計入治療線？\n\n止吐藥、類固醇、胃藥等支持性用藥請不要計入。").then(function(v){if(v)go();});else go();}
   function renderDrafts(area){
-    var rec=recOf(cur),ch=rec.chemo;if(!ch)return;
+    var rec=recOf(cur),ch=rec.chemo;if(!ch)return;INC=ch.inc||{};
     var pend=(ch.drafts||[]).filter(function(d){return d.status==="pending";});
     var box=document.createElement("div");box.className="draftbox";
-    box.innerHTML='<h3 class="drafth">化療明細表草稿('+pend.length+' 筆待確認・'+esc(ch.file)+'・'+esc(ch.at)+')</h3>'+(pend.length?'<p class="desc"><b>逐筆對照明細表：</b>正確按「採用」，不是抗癌藥按「略過」，有疑問先留著並回報。採用後到下方補線別、治療時機、停藥原因。</p>'+pend.map(draftCard).join(""):'<p class="empty">草稿都已處理。</p>');
+    box.innerHTML='<h3 class="drafth">化療明細表草稿('+pend.length+' 筆待確認・'+esc(ch.file)+'・'+esc(ch.at)+')</h3>'+unkBox(ch,pend)+(pend.length?'<p class="desc"><b>逐筆對照明細表：</b>正確按「採用」，不是抗癌藥按「略過」，有疑問先留著並回報。採用後到下方補線別、治療時機、停藥原因。</p>'+pend.map(draftCard).join(""):'<p class="empty">草稿都已處理。'+((ch.unk||[]).length?'上面還有 '+ch.unk.length+' 種藥沒有計入治療線，請確認其中有沒有抗癌藥或試驗藥。':'')+'</p>');
     area.insertBefore(box,area.firstChild);
+    $$("[data-inc]",box).forEach(function(b){b.onclick=function(){setInc(b.dataset.inc,true);};});$$("[data-uninc]",box).forEach(function(b){b.onclick=function(){setInc(b.dataset.uninc,false);};});
     $$("[data-adopt]",box).forEach(function(b){b.onclick=function(){adopt(b.dataset.adopt);};});
     $$("[data-skip]",box).forEach(function(b){b.onclick=function(){var d=ch.drafts.filter(function(x){return x._did===b.dataset.skip;})[0];if(!d)return;
       d.status="skipped";logChange("systemic_line","略過草稿 "+d.line_start+" "+d.line_regimen);persist(true);renderForm();};});
   }
   /* 這條治療線用到明細表的哪幾列：起訖日之內的全部列出，標明哪些計入、哪些沒計入（支持性用藥、清單外） */
-  function srcTable(d){var ch=(recOf(cur)||{}).chemo||{},src=ch.src;
+  function srcTable(d){var ch=(recOf(cur)||{}).chemo||{},src=ch.src;INC=ch.inc||{};
     if(!src||!src.length)return '<p class="desc csrc0">這份明細表匯入時還沒有保存原始列；重新匯入同一個 QRP 檔就能對照。</p>';
     var rows=src.filter(function(x){var a;try{a=iso(day(x.s));}catch(e){return false;}return a>=d.line_start&&a<=(d.line_end||d.line_start);}),used=0;
-    var body=rows.map(function(x){var c=classify({code:x.c,drug:x.n,dose:x.d,unit:x.u,freq:x.f,start:x.s,stop:x.e}),inl=c[0]!==null&&c[1]!=="supportive"&&d.line_drugs.indexOf(c[0])>=0;if(inl)used++;
+    var body=rows.map(function(x){var c=classify({code:x.c,drug:x.n,dose:x.d,unit:x.u,freq:x.f,start:x.s,stop:x.e}),inl=(c[0]!==null&&c[1]!=="supportive"&&d.line_drugs.indexOf(c[0])>=0)||(c[1]==="unknown"&&!ch.unk&&d.line_drugs.indexOf("88")>=0);if(inl)used++;
       return '<tr'+(inl?'':' class="off"')+'><td>'+esc(iso(day(x.s)))+'</td><td>'+esc(iso(day(x.e)))+'</td><td>'+esc(x.c)+'</td><td style="text-align:left;white-space:normal">'+esc(x.n)+'</td><td>'+esc(x.d)+' '+esc(x.u)+'</td><td style="text-align:left">'+esc(x.f)+'</td><td style="text-align:left">'+(inl?'計入':'未計入')+'</td></tr>';}).join("");
-    return '<details class="csrc"><summary>對照明細表原始列（這段期間 '+rows.length+' 列，'+used+' 列計入這條治療線）</summary><div class="tw"><table><thead><tr><th>開始</th><th>停止</th><th>醫令代碼</th><th>藥名</th><th>劑量</th><th>頻次</th><th>是否計入</th></tr></thead><tbody>'+body+'</tbody></table></div><p class="desc">「未計入」是止吐、類固醇等支持性用藥，或不在抗癌藥清單內的藥。若其中有抗癌藥，請回報主持人。</p></details>';}
+    return '<details class="csrc"><summary>對照明細表原始列（這段期間 '+rows.length+' 列，'+used+' 列計入這條治療線）</summary><div class="tw"><table><thead><tr><th>開始</th><th>停止</th><th>醫令代碼</th><th>藥名</th><th>劑量</th><th>頻次</th><th>是否計入</th></tr></thead><tbody>'+body+'</tbody></table></div><p class="desc">「未計入」是止吐、類固醇等支持性用藥，或不在抗癌藥清單內的藥。若其中有抗癌藥或試驗藥，請在草稿上方「沒有計入治療線的藥」那一區按「計入」。</p></details>';}
   function adopt(did){
     if(!needWho())return;var rec=recOf(cur),d=rec.chemo.drafts.filter(function(x){return x._did===did;})[0];if(!d)return;
     var dupN=0;(rec.systemic_line||[]).forEach(function(x,i){if(x.line_start===d.line_start&&(x.line_end||"")===(d.line_end||"")&&x.line_regimen===d.line_regimen)dupN=i+1;});
@@ -2544,8 +2580,8 @@ var CHEMO=(function(){
     var inst={_s:1,_uid:uid("i"),_draft:did,line_regimen:d.line_regimen,line_regimen_other:d.line_regimen_other,line_drugs:d.line_drugs.slice(),
       line_start:d.line_start,line_end:d.line_end,line_cycles:String(d.line_cycles),line_dose_m2:d.line_dose_m2==null?"":String(d.line_dose_m2),
       line_oral_days:d.line_oral_days==null?"":String(d.line_oral_days),line_dose_red:d.line_dose_red,line_modification:d.line_modification,
-      line_selfpay:d.line_selfpay,line_source:"1",line_no:"",line_setting:"",line_stop:""};
-    rec.systemic_line.push(inst);d.status="adopted";d.inst=inst._uid;try{if(typeof DOCIMPORT!=="undefined"&&DOCIMPORT.note){var hs=[];["line_regimen","line_regimen_other","line_drugs","line_start","line_end","line_cycles","line_dose_m2","line_oral_days","line_dose_red","line_modification","line_selfpay"].forEach(function(k){var v=inst[k];if(v==null||v===""||(Array.isArray(v)&&!v.length))return;hs.push({f:k,v:Array.isArray(v)?v.join(","):String(v)});});DOCIMPORT.note(cur,"chemo","systemic_line",inst._uid,hs,null);}}catch(e){console.error(e);}
+      line_selfpay:d.line_selfpay,line_source:"1",line_no:"",line_setting:"",line_stop:"",line_drugs_other:d.line_drugs_other||""};
+    rec.systemic_line.push(inst);d.status="adopted";d.inst=inst._uid;try{if(typeof DOCIMPORT!=="undefined"&&DOCIMPORT.note){var hs=[];["line_regimen","line_regimen_other","line_drugs","line_drugs_other","line_start","line_end","line_cycles","line_dose_m2","line_oral_days","line_dose_red","line_modification","line_selfpay"].forEach(function(k){var v=inst[k];if(v==null||v===""||(Array.isArray(v)&&!v.length))return;hs.push({f:k,v:Array.isArray(v)?v.join(","):String(v)});});DOCIMPORT.note(cur,"chemo","systemic_line",inst._uid,hs,null);}}catch(e){console.error(e);}
     logChange("systemic_line","採用草稿為第 "+rec.systemic_line.length+" 筆("+d.line_start+" "+d.line_regimen+")");persist(true);renderForm();refreshCur();
     toast("已採用,請補線別、治療時機與停藥原因");
   }
@@ -9240,7 +9276,7 @@ return {onSession:onSession,onLock:onLock,loadFromBackup:loadFromBackup,count:fu
   _t:{planImport:planImport,impScan:impScan,impFactId:impFactId,timelineSvg:timelineSvg,toIso:toIso,isoOk:isoOk,parseDates:parseDates,expandDoses:expandDoses,normDrug:normDrug,list:function(){return LIST;},cur:function(){return CD;},sums:function(){return SUMS;},today:today,TL:IRAE_TL,SC:IRAE_SCHEMA}};
 })();
 
-window.__build="2026-12-15 21:57 d1fa82d nas 7d5228·3ae239·6d4a84";
+window.__build="2026-12-16 21:29 5e6c9fc nas 7d5228·3ae239·6d4a84";
 
 /* ---- 寫入失敗的常駐橫幅（2026-10-10，P0）----
    toast 3.4 秒就不見了，不適合用來講「你的變更沒有存上去」。這支讓各模組把那類訊息改走
