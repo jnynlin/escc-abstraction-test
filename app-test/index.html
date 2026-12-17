@@ -473,7 +473,7 @@ tr.ir-new td{animation:irflash 2.6s ease-out;} @keyframes irflash{from{backgroun
   <h1>ESCC 病歷摘錄工作台</h1>
   <span class="sp"></span>
   <input id="who" type="hidden"><select id="role" hidden><option value="abstractor">登錄人員</option><option value="physician">醫師</option><option value="auditor">稽核員</option></select>
-  <span class="sync" id="sync"></span><span class="chip" id="chip"></span><span class="buildmark" id="buildmark" title="建置版本（回報問題時請一起提供）">2026-12-17 21:08 74f3635 nas 1b951d·3ae239·6d4a84</span><button class="btn" type="button" id="bSwitch" hidden>切換作業</button><button class="btn" type="button" id="bAssign" hidden>分派病人</button><button class="btn" type="button" id="bUsers" hidden>帳號管理</button><button class="btn" type="button" id="bRec" hidden>復原碼</button><button class="btn" type="button" id="bPw">變更密碼</button><button class="btn" type="button" id="bLock">登出</button>
+  <span class="sync" id="sync"></span><span class="chip" id="chip"></span><span class="buildmark" id="buildmark" title="建置版本（回報問題時請一起提供）">2026-12-18 06:44 ecff9e5 nas ebad03·3ae239·6d4a84</span><button class="btn" type="button" id="bSwitch" hidden>切換作業</button><button class="btn" type="button" id="bAssign" hidden>分派病人</button><button class="btn" type="button" id="bUsers" hidden>帳號管理</button><button class="btn" type="button" id="bRec" hidden>復原碼</button><button class="btn" type="button" id="bPw">變更密碼</button><button class="btn" type="button" id="bLock">登出</button>
   <div class="menu" id="menu">
     <button class="btn" type="button" id="bMenu" aria-haspopup="true">資料 ▾</button>
     <div class="dd" role="menu">
@@ -812,6 +812,9 @@ function xcheck(id,fm,inst,forComplete,E,W){
       if(e9){var dd9=Math.round((Date.parse(d9)-Date.parse(e9))/864e5);
         if(dd9>112)W.push({f:"ccrt_response_date",m:"反應評估日期距放療結束日（"+rocOf(e9)+"）"+dd9+" 天，已超過 16 週；首次評估只看結束後 4–16 週內的第一輪檢查，請確認不是之後的追蹤。這段期間若內視鏡和影像都沒做，反應評估請改選「未評估」並留記號"});
         else if(dd9<28)W.push({f:"ccrt_response_date",m:"反應評估日期距放療結束日（"+rocOf(e9)+"）只有 "+dd9+" 天，未滿 4 週；首次評估看結束後 4–16 週內的第一輪檢查，請確認不是治療中或剛結束時的檢查。4–16 週內若內視鏡和影像都沒做，反應評估請改選「未評估」並留記號"});}}}
+  if(fm.id==="dcrt_detail"&&r.dcrt_detail&&(r.dcrt_detail.ccrt_response==="2"||r.dcrt_detail.ccrt_response==="3")&&visible(id,FIELD.ccrt_response,null,"main")){var cs14=(r.rt_course||[]).filter(function(x){return /^\d{4}-\d\d-\d\d$/.test(x.rt_end||"");}),ns14=cs14.filter(function(x){return String(x.rt_intent)!=="4";}),le14=(ns14.length?ns14:cs14).map(function(x){return x.rt_end;}).sort()[0];
+    if(!(r.clin_event||[]).some(function(e){return ["1","2","3","4","5"].indexOf(String(e.ev_type))>=0&&(!e.ev_date||!le14||e.ev_date>=le14);}))
+      W.push({f:"ccrt_response",m:"反應評估選了「"+(r.dcrt_detail.ccrt_response==="2"?"殘存":"惡化")+"」，但「復發與事件」分頁沒有"+(le14?"放療結束日（"+rocOf(le14)+"）當天或之後的":"任何復發或惡化的")+"事件。請到那個分頁按「＋ 新增一筆」，事件日期填確認的那份報告的日期。事件類型：原來的腫瘤還在或變大選「殘存疾病」；有新病灶照部位選（遠處轉移、區域淋巴結復發）；不要選「惡化（緩和治療中）」。如果報告其實寫不確定、沒有明確的腫瘤，反應評估請改選「無法判定」"});}
   if(fm.id==="core_abstraction"){var st=r.core_abstraction.sys_tx_status,n=(r.systemic_line||[]).length;
     if(st==="3"&&n)E.push({f:"sys_tx_status",m:"已登錄 "+n+" 條治療線，不能選「確認無抗癌藥物治療」"});
     if(st==="2"&&n)W.push({f:"sys_tx_status",m:"已登錄治療線，狀態應改為「有」"});
@@ -9393,7 +9396,7 @@ return {onSession:onSession,onLock:onLock,loadFromBackup:loadFromBackup,count:fu
   _t:{planImport:planImport,impScan:impScan,impFactId:impFactId,timelineSvg:timelineSvg,toIso:toIso,isoOk:isoOk,parseDates:parseDates,expandDoses:expandDoses,normDrug:normDrug,list:function(){return LIST;},cur:function(){return CD;},sums:function(){return SUMS;},today:today,TL:IRAE_TL,SC:IRAE_SCHEMA}};
 })();
 
-window.__build="2026-12-17 21:08 74f3635 nas 1b951d·3ae239·6d4a84";
+window.__build="2026-12-18 06:44 ecff9e5 nas ebad03·3ae239·6d4a84";
 
 /* ---- 寫入失敗的常駐橫幅（2026-10-10，P0）----
    toast 3.4 秒就不見了，不適合用來講「你的變更沒有存上去」。這支讓各模組把那類訊息改走
