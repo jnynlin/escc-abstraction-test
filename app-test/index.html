@@ -307,6 +307,10 @@ h3{font-size:1rem;color:var(--ink);}
 .failbar[hidden]{display:none!important;}
 .lkbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--well,#EEF1F0);border:1px solid var(--rule);border-radius:6px;padding:8px 12px;margin:0 0 12px;font-size:.92rem;} .lkbar span{flex:1 1 16em;}
 .unkbox{margin:6px 0 10px;}.unkd{border:1px solid var(--rule);border-radius:8px;padding:6px 10px;}.unkd summary{cursor:pointer;}.unkinc{display:inline-flex;gap:6px;align-items:center;margin:2px 8px 2px 0;}
+.mkflag{color:var(--iodine);font-weight:600;font-size:.74rem;white-space:nowrap;border:1px solid var(--iodine);border-radius:8px;padding:0 5px;} #bMark.has{border-color:var(--iodine);color:var(--iodine);font-weight:600;}
+.mklist{max-height:46vh;overflow:auto;margin:0 0 12px;} .mkrow{border:1px solid var(--rule);border-radius:8px;padding:8px 10px;margin:0 0 8px;background:var(--sheet);} .mkrow.off{background:var(--well);}
+.mkrow b{display:block;} .mkrow small{display:block;color:var(--soft);font-size:.8rem;} .mkrow .mknote{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere;} .mkrow .btn{margin-top:4px;font-size:.82rem;padding:3px 10px;}
+.mkdone{margin:0 0 12px;} .mkdone summary{cursor:pointer;color:var(--soft);font-size:.86rem;} .mkall{margin:0 0 12px;}
 .donetag{font-size:.82rem;padding:0 8px;border-radius:10px;border:1px solid var(--rule);color:var(--soft);white-space:nowrap;align-self:center;}
 .lkd .f input:disabled,.lkd .f select:disabled,.lkd .f textarea:disabled,.lkd .f .opts button:disabled{opacity:.55;cursor:not-allowed;} .lkd .f>label,.lkd .f .lab{color:var(--soft);} 
 @media (pointer:coarse),(max-width:560px){.prom .btn,.prom select,.prom .fbtn,.bar .btn,.bar summary.btn,.pm-menu .btn,#modal .acts .btn,.pm-mback{min-height:44px!important;} .prom select{max-width:100%;} #pmScope{min-width:0;width:100%;} .prom .info{min-width:44px;} .prom details:not(.pm-more)>summary{padding-top:11px;padding-bottom:11px;} .pm-menu label{min-height:44px;} .pm-menu label input[type=checkbox]{width:22px;height:22px;}}  /* 2026-10-21 觸控點擊目標至少 44px（Apple 44pt／Material 48dp／WCAG 2.5.5）；「已電聯」整列可點 */
@@ -469,7 +473,7 @@ tr.ir-new td{animation:irflash 2.6s ease-out;} @keyframes irflash{from{backgroun
   <h1>ESCC 病歷摘錄工作台</h1>
   <span class="sp"></span>
   <input id="who" type="hidden"><select id="role" hidden><option value="abstractor">登錄人員</option><option value="physician">醫師</option><option value="auditor">稽核員</option></select>
-  <span class="sync" id="sync"></span><span class="chip" id="chip"></span><span class="buildmark" id="buildmark" title="建置版本（回報問題時請一起提供）">2026-12-16 21:29 5e6c9fc nas 7d5228·3ae239·6d4a84</span><button class="btn" type="button" id="bSwitch" hidden>切換作業</button><button class="btn" type="button" id="bAssign" hidden>分派病人</button><button class="btn" type="button" id="bUsers" hidden>帳號管理</button><button class="btn" type="button" id="bRec" hidden>復原碼</button><button class="btn" type="button" id="bPw">變更密碼</button><button class="btn" type="button" id="bLock">登出</button>
+  <span class="sync" id="sync"></span><span class="chip" id="chip"></span><span class="buildmark" id="buildmark" title="建置版本（回報問題時請一起提供）">2026-12-17 08:23 7aad646 nas 7d5228·3ae239·6d4a84</span><button class="btn" type="button" id="bSwitch" hidden>切換作業</button><button class="btn" type="button" id="bAssign" hidden>分派病人</button><button class="btn" type="button" id="bUsers" hidden>帳號管理</button><button class="btn" type="button" id="bRec" hidden>復原碼</button><button class="btn" type="button" id="bPw">變更密碼</button><button class="btn" type="button" id="bLock">登出</button>
   <div class="menu" id="menu">
     <button class="btn" type="button" id="bMenu" aria-haspopup="true">資料 ▾</button>
     <div class="dd" role="menu">
@@ -511,6 +515,7 @@ tr.ir-new td{animation:irflash 2.6s ease-out;} @keyframes irflash{from{backgroun
     <button type="button" class="pill ok" id="pW">提醒 0</button>
     <span class="st" id="stTxt"></span>
     <span class="sp"></span>
+    <button class="btn" type="button" id="bMark" title="遇到主持人還沒裁定的情況、或程式畫面有問題時，在這位病人留一個記號">留記號／回報</button>
     <button class="btn" type="button" id="bDone">標記此表單完成</button>
     <button class="btn go" type="button" id="bSign" hidden>簽核此病人</button>
     <button class="btn go" type="button" id="bNext">下一位 ›</button>
@@ -883,6 +888,7 @@ var QUEUES={
     {id:"g_esd",name:"內視鏡切除組",test:function(id){return cohortOf(id)==="esd";}},
     {id:"g_unk",name:"路徑未推導",test:function(id){return cohortOf(id)==="unk";}},
     {id:"tagged",name:"有標籤",test:function(id){var r=DB.rec[id];return !!(r&&r.tags&&r.tags.length);}},
+    {id:"marked",name:"有記號",test:function(id){return marksOpen(id).length>0;}},
     {id:"ret",name:"醫師退回補查",test:function(id,s){return s.returned>0;}},
     {id:"wait",name:"等待醫師確認",test:function(id,s){return s.open>0;}},
     {id:"bad",name:"有錯誤",test:function(id,s){return s.bad;}},
@@ -892,6 +898,7 @@ var QUEUES={
     {id:"mine",name:"待我確認",test:function(id){return DB.q.some(function(q){return q.sid===id&&q.status==="open"&&mineQ(q);});}},
     {id:"tosign",name:"待簽核",test:function(id,s){return s.allDone&&!s.open&&!s.returned&&!s.signed;}},
     {id:"signed",name:"已簽核",test:function(id,s){return s.signed;}},
+    {id:"marked",name:"有記號",test:function(id){return marksOpen(id).length>0;}},
     {id:"all",name:"全部",test:function(){return true;}}
   ],
   auditor:[
@@ -939,7 +946,7 @@ function renderRail(){
     var dot=function(k){return '<i class="'+(s.bad&&k==="core_abstraction"?"bad":"s"+(s[k]||0))+'"></i>';};
     var tag=s.signed?"已簽核":s.returned?"退回 "+s.returned:s.open?"待確認 "+s.open:(+(p.cancer_seq||1)>=2?"第二原發":"");
     return '<button type="button" class="pt'+(id===cur?" cur":"")+'" data-id="'+esc(id)+'"><span class="dots">'+dot("core_abstraction")+dot("staging_workup")+(String(p.tx_pathway)==="4"?dot("dcrt_detail"):"")+'</span>'+
-      '<span><b>'+esc(id)+'</b><br><small>'+esc(p.dx_year)+"・"+esc(lbl("tx_pathway",p.tx_pathway))+'</small></span><small class="tag'+(s.returned?" ret":s.open?" opn":"")+'">'+tag+'</small></button>';
+      '<span><b>'+esc(id)+'</b>'+markBadge(id)+'<br><small>'+esc(p.dx_year)+"・"+esc(lbl("tx_pathway",p.tx_pathway))+'</small></span><small class="tag'+(s.returned?" ret":s.open?" opn":"")+'">'+tag+'</small></button>';
   }).join("")+(rows.length>400?'<p class="empty">僅顯示前 400 位，請使用搜尋縮小範圍。</p>':"");
   $$(".pt",list).forEach(function(b){b.onclick=function(){openPt(b.dataset.id);};});
 }
@@ -952,7 +959,7 @@ document.addEventListener("visibilitychange",function(){if(document.hidden)tick(
 setInterval(function(){if(cur&&!document.hidden)tick();},60000);
 
 /* ---------- main ---------- */
-function openPt(id){if(typeof PROM!=="undefined")PROM.onLeave();tick();cur=id;touched={};UNLOCK={};tStart=Date.now();
+function openPt(id){MARK_AT=null;if(typeof PROM!=="undefined")PROM.onLeave();tick();cur=id;touched={};UNLOCK={};tStart=Date.now();
   if(auditMode()){audOf(id);if(!FORM_BY[tab].audit)tab="core_abstraction";}
   var fm=FORM_BY[tab];if(fm&&!formShown(id,fm))tab="core_abstraction";
   renderMain();renderRail();window.scrollTo(0,0);if(typeof DOCIMPORT!=="undefined")DOCIMPORT.spineBar();wbHPt(id);}
@@ -1253,6 +1260,7 @@ function updateDock(){
   $("#pW").textContent="提醒 "+c.W.length;$("#pW").className="pill "+(c.W.length?"w":"ok");
   $("#stTxt").innerHTML=fm.rep?("共 "+recOf(cur)[fm.id].length+" 筆"):(s._s===2?"<b>此表單已完成</b>":"此表單進行中");
   $("#bDone").hidden=!!fm.rep||r==="physician";
+  try{markDock();}catch(e){console.error(e);}
   $("#bDone").textContent=auditMode()?"完成稽核重摘":"標記此表單完成";
   var bs=$("#bSign");bs.hidden=r!=="physician";
   if(r==="physician"){var ok=st.allDone&&!st.open&&!st.returned;bs.disabled=!ok||st.signed;bs.textContent=st.signed?"已簽核":"簽核此病人";
@@ -1296,6 +1304,106 @@ function completeInst(fm,x){
   if(c.W.length)ask("這一筆有提醒：\n"+c.W.map(function(w){return "・"+w.m;}).join("\n")+"\n\n仍要標記完成？").then(function(ok){if(ok){fin9();fin();}});else{fin9();fin();}
 }
 $("#bDone").onclick=completeForm;
+/* ---------- W-54 待裁定標記／回報問題（說明見 build_cloud.py） ---------- */
+/* k＝寫進安全紀錄的類別代號（不可有空白、不可改名：每晚統計以它為鍵）；s＝短名；l＝選單上的說明；note＝說明必填；multi＝同一位病人可以有多個未處理的 */
+var MARK_CATS=[
+  {k:"支架",s:"食道支架",l:"等主持人裁定：食道支架（要不要登、登在哪）"},
+  {k:"其他部位原位癌",s:"其他部位原位癌",l:"等主持人裁定：其他部位的原位癌"},
+  {k:"第二次CCRT後影像",s:"第二次同步化放療後影像",l:"等主持人裁定：第二次同步化放療後的追蹤影像"},
+  {k:"院內外同類報告",s:"院內外同類報告",l:"等主持人裁定：院內、院外同一種報告（登一份或兩份）"},
+  {k:"內視鏡距離",s:"內視鏡距離",l:"等主持人裁定：內視鏡報告有兩個以上的距離"},
+  {k:"同療程治療兩種癌",s:"同療程治療兩種癌",l:"等主持人裁定：同一個療程治療兩種癌"},
+  {k:"之後才做的生物標記",s:"之後才做的生物標記",l:"等主持人裁定：之後才做的生物標記（要不要回頭更新）"},
+  {k:"影像疑復發未確認",s:"影像疑復發未確認",l:"統計用（不用登資料）：只有影像懷疑復發、沒有確診"},
+  {k:"畫面問題",s:"程式或畫面問題",l:"回報：程式或畫面有問題",note:1,multi:1},
+  {k:"其他",s:"其他",l:"其他（請寫說明）",note:1,multi:1}];
+var MARK_BY={};MARK_CATS.forEach(function(c){MARK_BY[c.k]=c;});
+var MARK_AT=null,MARK_MAX=30,MARK_NOTE=300,MARK_LINE=/^(待裁定標記 [+-]\S+ \S+|回報問題 \S+ \S+ \S+ \S+ \S+ \S+)$/;
+function marksOf(id){var r=DB.rec[id];return (r&&r.marks)||[];}
+function marksOpen(id){return marksOf(id).filter(function(m){return !m.done;});}
+function markName(k){return (MARK_BY[k]||{}).s||k;}
+function markBadge(id){var n=auditMode()?0:marksOpen(id).length;return n?' <small class="mkflag">記號 '+n+'</small>':"";}
+/* 記住她最後點過或停留的位置（哪一筆、哪個欄位、是不是在明細表草稿區）；按下方按鈕時焦點已離開，所以要事先記。
+   那一筆記固定代號 _uid（不是畫面順序）：之後刪掉別筆、順序變了也不會指到別筆；那一筆被刪掉就只記到表單。換病人時清掉（openPt）。 */
+function markSeen(e){var t=e.target;if(!t||!t.closest||!cur||!t.closest("#main"))return;
+  var f=t.closest(".f[data-f]"),ins=t.closest(".inst[data-i]"),z=t.closest(".draft,.unkbox")?1:0;if(!f&&!ins&&!z)return;
+  var fm=FORM_BY[tab],x=ins&&fm&&fm.rep?(recOf(cur)[fm.id]||[])[+ins.dataset.i]:null;
+  MARK_AT={sid:cur,tab:tab,f:f?f.dataset.f:"",u:x&&x._uid||"",z:z};}
+document.addEventListener("focusin",markSeen,true);document.addEventListener("click",markSeen,true);
+function markBuild(){var b=$("#buildmark"),t=b?String(b.textContent||"").trim().split(/\s+/):[];return t[2]||"";}
+function markCtx(){var fm=FORM_BY[tab],r=recOf(cur),a=MARK_AT&&MARK_AT.sid===cur&&MARK_AT.tab===tab?MARK_AT:null,inst=null,o={form:fm?fm.id:"",n:0,u:"",f:"",st:"",b:markBuild()};
+  if(fm&&fm.rep&&a&&a.u){var arr=r[fm.id]||[];for(var i=0;i<arr.length;i++)if(arr[i]._uid===a.u){inst=arr[i];o.n=i+1;o.u=a.u;}}   /* n＝畫面標題列的「第幾筆」 */
+  if(a&&a.f&&FIELD[a.f]&&FIELD[a.f].f===o.form&&(!fm.rep||inst))o.f=a.f;
+  var s=fm?(fm.rep?(inst?(inst._s||0):null):((r[fm.id]||{})._s||0)):null;
+  o.st=r.sign?"已簽核":(a&&a.z?"草稿區":(s===2?"已完成":s==null?"":"進行中"));return o;}
+function markPos(m){var fm=FORM_BY[m.form],f=FIELD[m.f];return (fm?fm.name:"（未記錄表單）")+(m.n?" 第 "+m.n+" 筆":"")+(f?"「"+f.l+"」":"")+(m.st?"（"+m.st+"）":"");}
+function markTok(m){var fm=FORM_BY[m.form],f=FIELD[m.f],c=function(x){return String(x||"").replace(/\s+/g,"").slice(0,24)||"-";};
+  return [c(fm&&fm.name),m.n?"#"+m.n:"-",c(f&&f.l),c(m.st),c(m.b)].join(" ");}
+/* 能不能留記號：要有登入中的連線工作階段（離線備份檢視是唯讀、不會儲存）、不是稽核身分、這位病人沒有「沒存到雲端」的狀況 */
+function markOk(id,quiet){var s=SEC.session();if(!s||s.offline||auditMode()||!id||DB.order.indexOf(id)<0)return false;
+  if(SEC.blocked(id)){if(!quiet)toast("「"+id+"」目前有資料沒存到雲端，請先依畫面上方的提醒處理；這時要回報請直接在群組說");return false;}return true;}
+/* 安全紀錄：要送的行先放在這位病人的 marksq（只有類別、編號、位置，跟記號一起加密存檔），等這位病人確定存到雲端才送；
+   寫入被擋就不送（重新登入後那個記號和 marksq 都不在了）。送出後清掉 marksq 的那次存檔若失敗，下次開這位病人會再送一次：
+   +/- 以（類別, 病人）淨額計、照順序重送結果相同。 */
+function markQueue(r,line){(r.marksq=r.marksq||[]).push(line);}
+var MARK_BUSY={};
+function markFlush(id){var r=DB.rec[id];if(!r||!r.marksq||!r.marksq.length||MARK_BUSY[id])return;var s=SEC.session();if(!s||s.offline)return;MARK_BUSY[id]=1;
+  SEC.settled(id).then(function(ok){delete MARK_BUSY[id];var r2=DB.rec[id];if(!ok||r2!==r||!r.marksq||!r.marksq.length)return;
+    var q=r.marksq;delete r.marksq;q.forEach(function(l){if(MARK_LINE.test(l))SEC.secLog(l);});persist(true);},function(){delete MARK_BUSY[id];});}
+function markDock(){var b=$("#bMark");if(!b)return;var s=SEC.session();b.hidden=auditMode()||!cur||!s||!!s.offline;var n=cur?marksOpen(cur).length:0;
+  b.textContent="留記號／回報"+(n?"（"+n+"）":"");b.classList.toggle("has",n>0);if(cur)markFlush(cur);}
+function markRow(m,id,act){var d=m.done;
+  return '<div class="mkrow'+(d?" off":"")+'"><b>'+(id?esc(id)+"｜":"")+esc(markName(m.k))+'</b><small>'+esc(markPos(m))+'｜'+esc(m.by)+" "+esc(m.at)+(m.b?"｜版本 "+esc(m.b):"")+'</small>'+
+    (m.note?'<div class="mknote">'+esc(m.note)+'</div>':"")+(d?'<small>已處理：'+esc(d.by)+" "+esc(d.at)+(d.how?"｜"+esc(d.how):"")+'</small>':"")+(act||"")+'</div>';}
+function markInject(html){var e=$("#mErr");if(e)e.insertAdjacentHTML("beforebegin",html);}
+function markScope(){var s=SEC.session();return s&&s.role==="abstractor"?"我負責的病人":"全部病人";}
+function markPanel(){if(!cur||!markOk(cur,true)&&!SEC.blocked(cur))return;var id=cur,op=marksOpen(id),dn=marksOf(id).filter(function(m){return m.done;});
+  var tot=0;myIds().forEach(function(x){tot+=marksOpen(x).length;});
+  var p=dialog({title:"記號／回報："+id,msg:"遇到主持人還沒裁定的情況、或程式畫面有問題時，在這裡留一個記號。記號不會改到登錄內容，主持人會看到類別和說明。",ok:"＋ 新增記號",no:"關閉"});
+  markInject((op.length?'<div class="mklist">'+op.map(function(m){return markRow(m,"",'<button class="btn" type="button" data-mkdone="'+esc(m.id)+'">標示為已處理</button>');}).join("")+'</div>':'<p class="desc">這位病人目前沒有未處理的記號。</p>')+
+    (dn.length?'<details class="mkdone"><summary>已處理的記號 '+dn.length+' 個</summary><div class="mklist">'+dn.map(function(m){return markRow(m,"","");}).join("")+'</div></details>':"")+
+    (tot?'<p class="mkall"><button class="btn" type="button" id="mkAll">看'+markScope()+'未處理的記號（'+tot+' 個）</button></p>':""));
+  $$("[data-mkdone]",$("#mBody")).forEach(function(b){b.onclick=function(){var k=b.dataset.mkdone;$("#mNo").click();markDone(id,k);};});
+  var ba=$("#mkAll");if(ba)ba.onclick=function(){$("#mNo").click();markAll();};
+  p.then(function(v){if(v&&cur===id)markAdd();});}
+function markAdd(){if(!cur||!markOk(cur)||!needWho())return;var id=cur,c=markCtx();
+  if(marksOpen(id).length>=MARK_MAX){toast("這位病人未處理的記號已有 "+MARK_MAX+" 個，請先把處理完的標示為已處理");return;}
+  var p=dialog({title:"新增記號："+id,msg:"目前位置："+markPos(c)+"。\n位置和程式版本會自動帶上；記號不會改到登錄內容。",fields:[
+    {k:"cat",label:"類別",type:"select",options:MARK_CATS.map(function(x){return x.l;}),req:1},
+    {k:"note",label:"說明（看到什麼、想確認什麼；請不要寫姓名、病歷號、身分證號）",type:"textarea"}],ok:"新增"});
+  var y=$("#mYes").onclick,box=$("#mBody"),pick=function(){var l=$('[data-k="cat"]',box).value;return MARK_CATS.filter(function(x){return x.l===l;})[0]||null;};
+  $("#mYes").onclick=function(){var cat=pick(),note=$('[data-k="note"]',box).value.trim();
+    if(cat&&cat.note&&!note){$("#mErr").textContent="選「"+cat.s+"」時請寫一句說明";return;}
+    if(note.length>MARK_NOTE){$("#mErr").textContent="說明請在 "+MARK_NOTE+" 個字以內（目前 "+note.length+" 個字）";return;}
+    if(cat&&!cat.multi&&marksOpen(id).some(function(m){return m.k===cat.k;})){$("#mErr").textContent="這位病人已有未處理的「"+cat.s+"」記號，不用重複新增";return;}
+    y();};
+  p.then(function(v){if(!v)return;var cat=MARK_CATS.filter(function(x){return x.l===v.cat;})[0];if(!cat)return;
+    /* 對話框開著的期間可能已被閒置鎖定又登入、或換了病人：重新檢查、重新取這位病人的資料 */
+    if(cur!==id||!markOk(id)||!who()){toast("病人已切換或已重新登入，這個記號沒有留下，請再操作一次");return;}
+    var r=recOf(id),had=marksOpen(id).some(function(m){return m.k===cat.k;});if(had&&!cat.multi)return;
+    var m={id:uid("m"),k:cat.k,note:String(v.note||"").slice(0,MARK_NOTE),by:who(),at:stamp(),form:c.form,n:c.n,u:c.u,f:c.f,st:c.st,b:c.b,done:null};
+    (r.marks=r.marks||[]).push(m);
+    if(!had)markQueue(r,"待裁定標記 +"+cat.k+" "+id);
+    if(cat.k==="畫面問題")markQueue(r,"回報問題 "+id+" "+markTok(m));
+    persist(true);refreshCur();markFlush(id);toast("已留下記號：「"+cat.s+"」");});}
+function markDone(id,mid){if(!cur||cur!==id||!markOk(id)||!needWho())return;var m0=marksOf(id).filter(function(x){return x.id===mid;})[0];if(!m0||m0.done)return;
+  dialog({title:"標示為已處理：「"+markName(m0.k)+"」",msg:"處理完（已有裁定並照著登了、問題已排除、或當初標錯）才標示。標示後會從未處理清單移到「已處理」。",fields:[
+    {k:"how",label:"怎麼處理的（選填，例如：依主持人裁定不登）",type:"textarea"}],ok:"標示為已處理"}).then(function(v){
+    if(!v){if(cur===id&&markOk(id,true))markPanel();return;}
+    if(cur!==id||!markOk(id)||!who()){toast("病人已切換或已重新登入，沒有標示，請再操作一次");return;}
+    var r=recOf(id),m=marksOf(id).filter(function(x){return x.id===mid;})[0];if(!m||m.done)return;
+    m.done={by:who(),at:stamp(),how:String(v.how||"").slice(0,MARK_NOTE)};
+    if(!marksOpen(id).some(function(x){return x.k===m.k;}))markQueue(r,"待裁定標記 -"+m.k+" "+id);
+    persist(true);refreshCur();markFlush(id);markPanel();});}
+function markAll(){var rows=[],by={};myIds().forEach(function(id){marksOpen(id).forEach(function(m){rows.push({id:id,m:m});by[m.k]=(by[m.k]||0)+1;});});
+  rows.sort(function(a,b){return a.m.k===b.m.k?(a.m.at<b.m.at?-1:1):(MARK_CATS.indexOf(MARK_BY[a.m.k])-MARK_CATS.indexOf(MARK_BY[b.m.k]));});
+  var p=dialog({title:markScope()+"未處理的記號（"+rows.length+" 個）",msg:MARK_CATS.filter(function(c){return by[c.k];}).map(function(c){return c.s+" "+by[c.k];}).join("、")||"目前沒有未處理的記號。",ok:"關閉",info:1});
+  markInject('<div class="mklist">'+rows.slice(0,200).map(function(x){return markRow(x.m,x.id,'<button class="btn" type="button" data-mkgo="'+esc(x.id)+'" data-mkform="'+esc(x.m.form)+'">開啟這位病人</button>');}).join("")+(rows.length>200?'<p class="desc">只列出前 200 個。</p>':"")+'</div>');
+  $$("[data-mkgo]",$("#mBody")).forEach(function(b){b.onclick=function(){var id=b.dataset.mkgo,fm=FORM_BY[b.dataset.mkform];$("#mYes").click();
+    /* 晚一拍再開病人：對話框關掉後「返回鍵」那一筆紀錄要先收回（MODAL_BACK），否則窄螢幕上換病人推的紀錄會被收錯 */
+    setTimeout(function(){if(!SEC.session()||DB.order.indexOf(id)<0)return;if(fm&&formShown(id,fm)&&!auditMode())tab=fm.id;openPt(id);},250);};});
+  return p;}
+$("#bMark").onclick=markPanel;
 $("#bSign").onclick=function(){
   if(!needWho())return;var st=recordState(cur);
   if(!(st.allDone&&!st.open&&!st.returned)){toast("須所有表單完成且問題全部結案後，方可簽核");return;}
@@ -1306,7 +1414,7 @@ $("#bNext").onclick=function(){
   var ids=queueIds(),i=ids.indexOf(cur),rest=ids.filter(function(id){return id!==cur;}),nx=rest[i>=0?Math.min(i,rest.length-1):0];
   if(!nx){toast("此清單已無下一位");return;}openPt(nx);
 };
-document.addEventListener("keydown",function(e){if((e.ctrlKey||e.metaKey)&&e.key==="Enter"&&cur){e.preventDefault();$("#bNext").click();}});
+document.addEventListener("keydown",function(e){if((e.ctrlKey||e.metaKey)&&e.key==="Enter"&&cur&&!$("#modal").classList.contains("open")){e.preventDefault();$("#bNext").click();}});
 
 /* ---------- audit (blind re-abstraction) ---------- */
 var AUD_FIELDS=[];FORMS.filter(function(f){return f.audit;}).forEach(function(fm){(BYFORM[fm.id]||[]).forEach(function(f){if(editable(f)&&f.t!=="notes"&&!/_verified$/.test(f.v))AUD_FIELDS.push(f);});});
@@ -1547,7 +1655,7 @@ function dialog(o){return new Promise(function(res){
     var inp=f.type==="select"?'<select data-k="'+f.k+'"><option value="">— 請選擇 —</option>'+f.options.map(function(x){return '<option>'+esc(x)+'</option>';}).join("")+'</select>':
       f.type==="textarea"?'<textarea data-k="'+f.k+'">'+esc(f.value||"")+'</textarea>':'<input type="'+(f.type==="password"?"password":"text")+'" data-k="'+f.k+'" value="'+esc(f.value||"")+'"'+(f.type==="password"?' autocomplete="new-password"':'')+'>';
     return '<label class="mf"><span>'+esc(f.label)+(f.req?' <i>*</i>':"")+'</span>'+inp+'</label>';}).join("")+'<p class="merr" id="mErr"></p>';
-  $("#mNo").hidden=!!o.info;$("#mYes").textContent=o.ok||"確定";$("#modal").classList.add("open");
+  $("#mNo").hidden=!!o.info;$("#mNo").textContent=o.no||"取消";$("#mYes").textContent=o.ok||"確定";$("#modal").classList.add("open");
   var first=$("[data-k]",box);(first||$("#mYes")).focus();
   function close(v){$("#modal").classList.remove("open");$("#mYes").onclick=$("#mNo").onclick=null;res(v);}
   $("#mYes").onclick=function(){var v={},miss=[];(o.fields||[]).forEach(function(f){var el=$('[data-k="'+f.k+'"]',box);v[f.k]=el.value.trim();if(f.req&&!v[f.k])miss.push(f.label);});
@@ -1692,6 +1800,12 @@ var SEC=(function(){
     if(first){var m="「"+id+"」的資料約 "+kb(n)+" KB，超過雲端單筆上限（"+kb(SIZE_MAX)+" KB），這次的修改沒有存到雲端。"+((pp=partsOf(s))?"（"+pp+"）":"")+
       "請先不要再修改這位病人、也先不要關掉這個分頁，並通知主持人。";
       if(window.failBar)window.failBar(m);else toast(m);if(typeof secLog==="function")try{secLog("存檔超過單筆上限 "+id+" "+kb(n)+"KB");}catch(e){}}}
+  /* 2026-12-17 W-54：記號的安全紀錄要等「這位病人確定存到雲端」才送。blocked＝這位病人有寫入被拒或超過上限、之後的修改都不會送；
+     settled＝送出目前的修改並等所有寫入有結果（最多約 30 秒；離線中等不到就回 false，下次開這位病人再試），回傳是否已和雲端一致。 */
+  function blocked(id){return !!(conflicts[id]||big[id]);}
+  function settled(id){var S0=SESSION;return flush().then(function(){return new Promise(function(res){var n=0;(function w(){
+    if(SESSION!==S0||!S0)return res(false);
+    if(pendingW===0||n++>=150)return res(pendingW===0&&!conflicts[id]&&!big[id]&&!!DOCS[id]&&sameAsSaved(id));setTimeout(w,200);})();});});}
   function writePatient(id,s,k){
     var d=DOCS[id],isNew=!d,ref=col("patients").doc(id);if(conflicts[id])return Promise.resolve();
     var bytes=enc.encode(s);if(bytes.length>SIZE_MAX){tooBig(id,s,bytes.length);return Promise.resolve();}
@@ -1835,6 +1949,8 @@ var SEC=(function(){
       if(isAdmin()&&!PROFILE.recPriv)toast("您尚未建立復原碼。請按右上角「建立復原碼」；否則忘記密碼時，資料將無法復原");
       if(r.miss)toast(isAdmin()?r.miss+" 位病人無法以您目前的金鑰解密（可能原因：金鑰曾經重建）。這些資料以舊金鑰加密，請聯絡系統維護者":r.miss+" 位病人尚未授權給您的金鑰，請通知主持人");if(r.regranted)toast("已自動把 "+r.regranted+" 位病人重新授權給更新過金鑰的助理");if(r.fromCache)toast("目前離線：所顯示者為這台電腦上次同步的資料");});}
   function wipe(){if(typeof PROM!=="undefined")PROM.onLock();if(typeof IRAE!=="undefined")IRAE.onLock();clearTimeout(saveT);saveT=null;conflicts={};big={};warned={};if(wbShown){wbShown=false;if(window.waitBarHide)window.waitBarHide();}DB=emptyDB();DEKS={};DOCS={};USERS={};MEMBERS={};GLOBAL=null;PRIV=null;PW=null;SESSION=null;PROFILE=null;cur=null;STATE={};trainBar();
+    /* 2026-12-17 W-54 審閱：鎖定時對話框還開著的話一併關掉並清空（裡面可能是病人的記號說明；下一位登入的人不該看到，也不該能按下去送出） */
+    var md=$("#modal"),mb=$("#mBody"),my=$("#mYes"),mn=$("#mNo");if(mb)mb.innerHTML="";if(my)my.onclick=null;if(mn)mn.onclick=null;if(md)md.classList.remove("open");
     $("#who").value="";$("#main").innerHTML="";$("#dock").hidden=true;$("#list").innerHTML="";var bb=$("#bkbar");if(bb)bb.hidden=true;if(window.failBarHide)window.failBarHide();showAuth();}
   function lock(reason){if(!SESSION){showAuth();return Promise.resolve();}
     if(!/^閒置/.test(reason||""))RESUME=null;
@@ -2292,7 +2408,7 @@ var SEC=(function(){
       .then(function(v){if(!v)return;if(v.n!==v.n2){toast("兩次新"+W+"不同");return;}changeOwn(v.o,v.n).then(function(){toast(W+"已變更");}).catch(function(e){toast(cErr(e));});});};
     showAuth();return Promise.resolve();
   }
-  return {backupName:backupName,training:inTraining,backupBar:backupBar,doBackup:doBackup,lastBackup:function(){return lastBackup;},session:function(){return SESSION;},init:init,can:can,backupString:backupString,restoreText:restoreText,secLog:secLog,persist:persist,flush:flush,uname:uname,
+  return {backupName:backupName,training:inTraining,backupBar:backupBar,doBackup:doBackup,lastBackup:function(){return lastBackup;},session:function(){return SESSION;},init:init,can:can,backupString:backupString,restoreText:restoreText,secLog:secLog,persist:persist,flush:flush,blocked:blocked,settled:settled,uname:uname,
     _x:{createPromSpace:createPromSpace,createIraeSpace:createIraeSpace,createTrainSpace:createTrainSpace,studies:function(){return STUDIES;},switchSpace:switchSpace,col:col,TS:TS,rsaWrap:rsaWrap,rsaUnwrap:rsaUnwrap,aesKey:aesKey,aesEnc:aesEnc,aesDec:aesDec,rnd:rnd,fpOf:fpOf,isAdmin:isAdmin,cErr:cErr,profile:function(){return PROFILE;},users:function(){return USERS;},members:function(){return MEMBERS;},refreshUsers:refreshUsers}};
 })();
 /* 訓練空間匯出的檔案一律加前綴，避免和正式摘錄的匯出檔混在一起（2026-11-18） */
@@ -9276,7 +9392,7 @@ return {onSession:onSession,onLock:onLock,loadFromBackup:loadFromBackup,count:fu
   _t:{planImport:planImport,impScan:impScan,impFactId:impFactId,timelineSvg:timelineSvg,toIso:toIso,isoOk:isoOk,parseDates:parseDates,expandDoses:expandDoses,normDrug:normDrug,list:function(){return LIST;},cur:function(){return CD;},sums:function(){return SUMS;},today:today,TL:IRAE_TL,SC:IRAE_SCHEMA}};
 })();
 
-window.__build="2026-12-16 21:29 5e6c9fc nas 7d5228·3ae239·6d4a84";
+window.__build="2026-12-17 08:23 7aad646 nas 7d5228·3ae239·6d4a84";
 
 /* ---- 寫入失敗的常駐橫幅（2026-10-10，P0）----
    toast 3.4 秒就不見了，不適合用來講「你的變更沒有存上去」。這支讓各模組把那類訊息改走
