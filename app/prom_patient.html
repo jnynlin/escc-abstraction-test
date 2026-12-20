@@ -269,7 +269,7 @@ var PANEL=null, STEPS=[], I=0, A={}, SESS=null, MEDIA={}, VISIT=null;
 var WATCH='visit_only', SAFETY={phone:'',text:''};
 var $=function(s){return document.querySelector(s)};
 var LS={get:function(k,d){try{var v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},
-        set:function(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},
+        set:function(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}},
         del:function(k){try{localStorage.removeItem(k)}catch(e){}}};
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){
   return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
@@ -623,27 +623,53 @@ function buildBody(){
   var mediaFailed=[], audio=MEDIA.audio||'';
   if(audio&&audio.length>500000){ mediaFailed.push('audio'); audio=''; }   /* 收件匣密文上限 900k 字元；錄音太長就放棄錄音但作答照送 */
   if(MEDIA.photo&&(!LISTFLOW||LA[MEDIA.photoItem||'rash']==='y')){ var pi=MEDIA.photoItem||'rash'; if(MEDIA.photo.length<=400000){ answers[pi]=answers[pi]||{}; answers[pi].photo=MEDIA.photo; } else mediaFailed.push('photo'); }
-  return {filledBy:LOGIN.filled_by, drugClass:TREAT.indexOf('adc')>=0?'adc':'io', treatments:TREAT.slice(), visit:VISIT,
+  var body={filledBy:LOGIN.filled_by, drugClass:TREAT.indexOf('adc')>=0?'adc':'io', treatments:TREAT.slice(), visit:VISIT,
           cc:{text:(A.cc||{}).text||'', audio:audio||undefined, audioSec:MEDIA.audioSec||undefined}, answers:answers, mediaFailed:mediaFailed,
           panelV:String(PROM_PANEL.version), ctcaeV:String(PROM_PANEL.ctcae_version), list:LISTFLOW?listMeta():undefined};
+  /* 2026-12-20（agy 檢核 C-3；claude Round 2）：錄音、照片各自沒超過，加起來仍可能超過收件匣的上限（加密後 900,000 字元，約等於 670 KB 原文），
+     送出時被伺服器拒絕。整份算一次：超過就先拿掉照片、還超過再拿掉錄音；作答一定照送，拿掉的會告訴病人。 */
+  var size=function(o){ return new TextEncoder().encode(JSON.stringify(o)).length; };
+  if(size(body)>BODY_CAP && pi && answers[pi] && answers[pi].photo){ delete answers[pi].photo; mediaFailed.push('photo'); }
+  if(size(body)>BODY_CAP && body.cc.audio){ body.cc.audio=undefined; body.cc.audioSec=undefined; mediaFailed.push('audio'); }
+  return body;
 }
+var BODY_CAP=640000;
+function mediaNote(body){ var f=(body&&body.mediaFailed)||[], w=[];
+  if(f.indexOf('audio')>=0) w.push('錄音'); if(f.indexOf('photo')>=0) w.push('照片');
+  return w.length?'<br><b>'+w.join('和')+'檔案太大，這次沒有一起送出。</b>其他作答都有送到。回診時請直接給醫護人員'+(w.length>1?'聽和看':w[0]==='錄音'?'聽':'看')+'。':''; }
 function sendBody(body){ return PROM_PATIENT.submit({sid:SID,tid:TOKEN,birth4:BIRTH,body:body,emu:PROM_EMU,options:PROM_OPTS}); }
 function doSubmit(){
   if(LISTFLOW&&!listSubmitGate()) return;
   var body=buildBody();
   $('#next').disabled=true;$('#next').textContent='送出中…';
-  sendBody(body).then(function(){ if(TOKEN) LS.del('prom.draft.'+TOKEN); VISIT=null; showDone(false); })
+  sendBody(body).then(function(){ if(TOKEN) LS.del('prom.draft.'+TOKEN); VISIT=null; showDone(false); $('#donemsg').innerHTML+=mediaNote(body); })
   .catch(function(e){ var m=String(e&&e.message||e); if(window.__pp) window.__pp.lastErr=m;
     if(/生日|停用|過期|無效|收件人/.test(m)){ $('#next').disabled=false;$('#next').textContent='確定送出'; toast(m); return; }
-    queue({sid:SID,tid:TOKEN,birth4:BIRTH,body:body}); showDone(true); });
+    /* 存不進這台手機（空間滿了）就不能說「已經先存起來」：留在原畫面請病人連上網路再按一次 */
+    if(!queue({sid:SID,tid:TOKEN,birth4:BIRTH,body:body})){ $('#next').disabled=false; $('#next').textContent='連上網路後，再按這裡送出';
+      toast('目前連不上，這台手機也沒有空間先存起來。請先不要關掉這個畫面，等連上網路再按一次'); return; }
+    showDone(true); $('#donemsg').innerHTML+=mediaNote(body); });
 }
-function queue(p){var q=LS.get('prom.queue',[]);q.push(p);LS.set('prom.queue',q)}
+function queue(p){var q=LS.get('prom.queue',[]);q.push(p);return LS.set('prom.queue',q)}
 function flush(){
   var q=LS.get('prom.queue',[]); if(!q.length||typeof firebase==='undefined') return;
   var p=q[0];
   PROM_PATIENT.submit({sid:p.sid,tid:p.tid,birth4:p.birth4,body:p.body,emu:PROM_EMU,options:PROM_OPTS}).then(function(){q.shift();LS.set('prom.queue',q);
-    if(q.length)flush(); else toast('剛才沒送出去的已經補送了')}).catch(function(){});
+    if(q.length)flush(); else toast('剛才沒送出去的已經補送了')}).catch(function(e){ if(!permErr(e)) return;
+    /* 2026-12-20（agy 檢核 C-3）：送不出去的那一份原本一直卡在最前面，後面的全部跟著送不出去。
+       確定送不出去的（連結停用、過期、被伺服器拒絕）移到另一個地方保留，不刪；頁面上一直提醒病人告訴個管師；之後每次開頁再試一次。 */
+    var d=LS.get('prom.dead',[]); d.push({sid:p.sid,tid:p.tid,birth4:p.birth4,body:p.body,err:String((e&&(e.code||e.message))||e).slice(0,120),at:Date.now()});
+    if(!LS.set('prom.dead',d)) return; q.shift(); LS.set('prom.queue',q); deadNotice(); if(q.length) flush(); });
 }
+function permErr(e){ var c=(e&&e.code)||'', m=String((e&&e.message)||e); return /^(permission-denied|invalid-argument|failed-precondition|not-found)$/.test(c)||/生日|停用|過期|無效|收件人/.test(m); }
+function deadNotice(){ var d=LS.get('prom.dead',[]), el=document.getElementById('deadnote');
+  if(!d.length){ if(el) el.remove(); return; }
+  if(!el){ el=document.createElement('div'); el.id='deadnote'; el.setAttribute('role','alert');
+    el.style.cssText='margin:12px;padding:14px 16px;border:2px solid #b3261e;border-radius:10px;background:#fbe9e7;color:#7a1712;font-size:20px;line-height:1.6';
+    document.body.insertBefore(el,document.body.firstChild); }
+  el.textContent='這台手機裡有 '+d.length+' 份症狀紀錄送不出去（連結可能已經停用或過期）。紀錄還留在手機裡，請回診時告訴個管師。'; }
+function retryDead(){ var d=LS.get('prom.dead',[]); if(!d.length||typeof firebase==='undefined'){ deadNotice(); return; }
+  var p=d[0]; PROM_PATIENT.submit({sid:p.sid,tid:p.tid,birth4:p.birth4,body:p.body,emu:PROM_EMU,options:PROM_OPTS}).then(function(){ d.shift(); LS.set('prom.dead',d); toast('先前送不出去的一份，剛剛補送了'); retryDead(); }).catch(function(){ deadNotice(); }); }
 /* 🔴 完成頁不顯示由系統判定的緊急度。
    本工具的定位是「到診前輔助」,不是監測系統 —— 沒有人力回應的警示只會製造
    雜訊溝通,而雜訊會讓真正重要的訊號一起被忽略。
@@ -1091,7 +1117,7 @@ SAFETY={phone:'', text:'如果現在很不舒服，例如很喘、發燒超過 3
   if(TOKEN&&SID&&typeof firebase!=='undefined'){ askBirth(''); }
   else if(typeof firebase==='undefined'){ linkFailed('目前連不到雲端服務（可能是院內網路擋住），請改用自己的手機網路再開一次連結'); }
   else { linkFailed('這個網址少了診間給的權杖'); }
-  flush();
+  flush(); retryDead();
 })();
 if(location.hash==='#selftest') window.__pp={A:function(){return A},setv:setv,state:function(){return {I:I,TOKEN:TOKEN,SID:SID,TREAT:TREAT,BIRTH:BIRTH,TOK:TOK,steps:STEPS.length,inForm:!$('#form').classList.contains('hid'),inReview:!$('#review').classList.contains('hid'),done:!$('#done').classList.contains('hid')}},
   goReview:function(){I=STEPS.length-1;save();render();$('#next').click();},goItem:function(id){var k=STEPS.findIndex(function(s){return s.kind==='item'&&s.item.id===id});if(k>=0){I=k;save();render();}return k;},autoGap:function(ms){if(ms!=null)AUTO_GAP=ms;return AUTO_GAP},LA:function(){return LA},devStart:function(tr){TREAT=tr.slice();TOK={pid:'DEV'};SESS={pid:'DEV',name:''};VISIT='vdev';$('#next').disabled=false;buildSteps();$('#login').classList.add('hid');$('#form').classList.remove('hid');$('#back').classList.remove('hid');$('#top').classList.remove('hid');render();},devReset:function(){A={};LA={};REDOK=false;NEED_HITS=0;RET_REV=false;ALLNO=null;FUROOT=null;MEDIA.photo=null;MEDIA.audio=null;I=0;$('#review').classList.add('hid');$('#done').classList.add('hid');},setRow:setRow,listAnswers:listAnswers,listMeta:listMeta,LM:LM,REDOK:function(){return REDOK},LISTFLOW:LISTFLOW,buildBody:buildBody,navGap:function(ms){if(ms!=null)NAV_GAP=ms;return NAV_GAP},MEDIA:MEDIA,STEPS:function(){return STEPS}};
