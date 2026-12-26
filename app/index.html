@@ -472,7 +472,7 @@ tr.ir-new td{animation:irflash 2.6s ease-out;} @keyframes irflash{from{backgroun
   <h1>ESCC 病歷摘錄工作台</h1>
   <span class="sp"></span>
   <input id="who" type="hidden"><select id="role" hidden><option value="abstractor">登錄人員</option><option value="physician">醫師</option><option value="auditor">稽核員</option></select>
-  <span class="sync" id="sync"></span><span class="chip" id="chip"></span><span class="buildmark" id="buildmark" title="建置版本（回報問題時請一起提供）">2026-12-26 11:25 44aa12b nas c211b9·3ae239·6e11f2</span><button class="btn" type="button" id="bSwitch" hidden>切換作業</button><button class="btn" type="button" id="bAssign" hidden>分派病人</button><button class="btn" type="button" id="bUsers" hidden>帳號管理</button><button class="btn" type="button" id="bRec" hidden>復原碼</button><button class="btn" type="button" id="bPw">變更密碼</button><button class="btn" type="button" id="bLock">登出</button>
+  <span class="sync" id="sync"></span><span class="chip" id="chip"></span><span class="buildmark" id="buildmark" title="建置版本（回報問題時請一起提供）">2026-12-26 14:56 cce2ca1 nas ce2fae·3ae239·6e11f2</span><button class="btn" type="button" id="bSwitch" hidden>切換作業</button><button class="btn" type="button" id="bAssign" hidden>分派病人</button><button class="btn" type="button" id="bUsers" hidden>帳號管理</button><button class="btn" type="button" id="bRec" hidden>復原碼</button><button class="btn" type="button" id="bPw">變更密碼</button><button class="btn" type="button" id="bLock">登出</button>
   <div class="menu" id="menu">
     <button class="btn" type="button" id="bMenu" aria-haspopup="true">資料 ▾</button>
     <div class="dd" role="menu">
@@ -1134,7 +1134,9 @@ function logChange(form,what){var r0=recOf(cur);normRep(r0);r0.log.push({t:stamp
 /* v21: 不再提供的選項（f.hch）不畫；這一筆已經選了的照樣畫 */
 function shownCh(f,arr){var h=f.hch;if(!h||!h.length)return f.ch;return f.ch.filter(function(c){return h.indexOf(c[0])<0||(arr||[]).indexOf(c[0])>=0;});}
 /* v20: 其他原發癌的發生順序（對齊癌登的癌症發生順序號碼）。純函式，方便測試 */
-function ocDays(v){if(v==null)return null;v=String(v).trim();if(v===""||!isFinite(+v)||+v!==Math.round(+v))return null;return +v;} /* 和表單的整數驗證同一個標準 */
+var OC_DMAX=20000; /* 和欄位的 min／max 相同（test/oc_seq_w69 會核對） */
+function ocDays(v){if(v==null)return null;v=String(v).trim();if(v===""||!isFinite(+v)||+v!==Math.round(+v)||+v<-OC_DMAX||+v>OC_DMAX)return null;return +v;} /* 和表單的整數與範圍驗證同一個標準 */
+function ocSameDays(a,b){var x=ocDays(a),y=ocDays(b);return (x!==null&&y!==null)?x===y:ocStr(a)===ocStr(b);}
 function ocRank(list,inst){var d=ocDays(inst&&inst.oc_days_from_escc);if(d===null)return {why:"blank"};if(d===0)return {why:"escc"};
   var n=1+(d>0?1:0),tie=false,blank=false;(list||[]).forEach(function(y){if(y===inst)return;var e=ocDays(y.oc_days_from_escc);if(e===null)blank=true;else if(e===d)tie=true;else if(e<d)n++;});
   return tie?{why:"tie"}:blank?{why:"other_blank"}:{n:n};}
@@ -1144,25 +1146,28 @@ function ocSeqFill(list,inst,audit,locked){ /* 回傳要寫入的值（字串）
   if(k.n&&k.n<=9)return String(k.n)===cur0?null:String(k.n);return auto?"":null;}
 var OC_DIRTY=null; /* {id 病人,uid 那一筆,box 畫面元素,from 改之前的日數}：這次在日數那一格動過的那一筆；離開那一格時才帶入 */
 function ocStr(v){return v==null?"":String(v).trim();}
+/* v25: 這一筆的發生順序有沒有醫師已結案的裁定（確認原值或更正）——有的話視同手填，程式不再帶入 */
+function ocDocDecided(qs,sid,inst){if(!inst||!inst._uid)return false;return (qs||[]).some(function(q){return q&&q.sid===sid&&q.form==="other_cancer"&&q.f==="oc_seq"&&q.inst===inst._uid&&q.status==="closed"&&(q.decision==="confirm"||q.decision==="correct");});}
 function ocBefore(box,fm,inst,f){if(!fm||fm.id!=="other_cancer"||!inst||f.v!=="oc_days_from_escc"||auditMode())return;
   if(OC_DIRTY&&OC_DIRTY.box===box&&OC_DIRTY.uid===inst._uid&&OC_DIRTY.id===cur)return;
   OC_DIRTY=inst._uid?{id:cur,uid:inst._uid,box:box,from:ocStr(inst.oc_days_from_escc)}:null;}
 /* 離開時要不要帶入：純判斷，方便測試。connected＝那個畫面元素還在畫面上；inList＝那一筆確實在目前這位病人的清單裡 */
-function ocDirtyOk(D,curId,inst,box,connected,inList){return !!(D&&inst&&D.id===curId&&D.uid===inst._uid&&D.box===box&&connected&&inList&&ocStr(inst.oc_days_from_escc)!==D.from);}
+function ocDirtyOk(D,curId,inst,box,connected,inList){return !!(D&&inst&&D.id===curId&&D.uid===inst._uid&&D.box===box&&connected&&inList&&!ocSameDays(inst.oc_days_from_escc,D.from));}
 function ocAfter(box,fm,inst,f,phase){if(!fm||fm.id!=="other_cancer"||!inst||auditMode())return;
   if(phase==="input"){if(f.v==="oc_seq"&&inst._seqauto!=null){delete inst._seqauto;persist();}return;}
   if(f.v!=="oc_days_from_escc")return;var D=OC_DIRTY;OC_DIRTY=null;
   var r=recOf(cur);if(!ocDirtyOk(D,cur,inst,box,!!(box&&box.isConnected),!!(r&&r.other_cancer&&r.other_cancer.indexOf(inst)>=0)))return;
-  var v=ocSeqFill(r.other_cancer,inst,false,!!r.sign||inst._s===2);if(v===null)return;
+  var v=ocSeqFill(r.other_cancer,inst,false,!!r.sign||inst._s===2||ocDocDecided(DB.q,cur,inst));if(v===null)return;
   setVal(fm,inst,FIELD.oc_seq,v);if(v==="")delete inst._seqauto;else inst._seqauto=v;
   logChange(fm.id,v===""?"發生順序：距診斷日數改了之後程式算不出來，清掉先前程式帶入的數字":"發生順序由程式依距診斷日數帶入："+v);persist();
   var el=box&&box.querySelector('.f[data-f="oc_seq"] .in > input');if(el)el.value=v;}
 function ocSeqMsg(list,inst){var k=ocRank(list,inst),cur0=inst.oc_seq==null?"":String(inst.oc_seq).trim();
-  if(k.n){if(k.n<=9&&cur0!==""&&isFinite(+cur0)&&+cur0!==k.n)return "依距診斷日數，程式算出來這是病人的第 "+k.n+" 個癌（食道癌本身佔一個順位，原位癌也算）；這裡填的是 "+cur0+"，請核對";return "";}
-  if(cur0!=="")return "";
+  if(k.n){if(k.n<=9&&cur0!==""&&isFinite(+cur0)&&+cur0!==k.n)return "依距診斷日數，程式算出來這是病人的第 "+k.n+" 個癌（食道癌本身佔一個順位，原位癌也算）；這裡填的是 "+cur0+"，請核對";
+    if(k.n<=9&&cur0===""&&inst._s!==2)return "發生順序還沒填：依距診斷日數，程式算出來是第 "+k.n+" 個，請填上";return "";}
+  if(k.n===undefined&&cur0!=="")return "";
   if(k.why==="escc")return "和食道癌同一天診斷：程式不排順序，請照癌登的順序填";
   if(k.why==="tie")return "和另一筆其他原發癌同一天診斷：程式不排順序，請照癌登的順序填";return "";}
-function ocBlankMsg(list,inst){return ocRank(list,inst).why==="other_blank"?"另一筆其他原發癌的「距 ESCC 診斷日數」還沒填：程式先不排、也不核對這一筆的發生順序。那一筆補上之後，請回來核對這一筆":"";}
+function ocBlankMsg(list,inst){return ocRank(list,inst).why==="other_blank"?"另一筆其他原發癌的「距 ESCC 診斷日數」還沒填（或填的數字超出範圍）：程式先不排、也不核對這一筆的發生順序。那一筆補上之後，請回來核對這一筆":"";}
 function ocSeqDiffs(){var out=[];DB.order.forEach(function(id){var r=DB.rec[id];if(!r||!r.other_cancer||!r.other_cancer.length)return;
   r.other_cancer.forEach(function(x,i){var k=ocRank(r.other_cancer,x),c=x.oc_seq==null?"":String(x.oc_seq).trim();if(!k.n||k.n>9||c===""||+c===k.n)return;
     out.push({id:id,no:i+1,filled:c,calc:k.n,done:x._s===2,signed:!!r.sign});});});return out;}
@@ -1374,7 +1379,7 @@ $("#bDone").onclick=completeForm;
    只看這個瀏覽器已載入的紀錄，不另外向伺服器讀；只列研究編號、第幾筆、兩個數字與狀態，不改任何資料。
    主持人 12-26 裁定：已完成、已簽核的不自動改，列出來由主持人決定。 */
 function ocSeqList(){var L=ocSeqDiffs();
-  dialog({title:"其他原發癌：發生順序和程式算的不同（"+L.length+" 筆）",msg:L.length?"程式依「距 ESCC 診斷日數」算（食道癌本身佔一個順位，原位癌也算；同一天診斷或日數空白的不算，不會列在這裡）。這裡只列出來，不會改資料；要改請開啟那位病人。":"目前載入的病人裡，沒有填的和程式算的不同的。",ok:"關閉",info:1});
+  dialog({title:"其他原發癌：發生順序和程式算的不同（"+L.length+" 筆）",msg:L.length?"程式依「距 ESCC 診斷日數」算（食道癌本身佔一個順位，原位癌也算；同一天診斷的、日數空白或超出範圍的不算，同一位病人只要有一筆日數空白或超出範圍，這位病人就整個不會列在這裡）。這裡只列出來，不會改資料；要改請開啟那位病人。":"目前載入的病人裡，沒有填的和程式算的不同的。",ok:"關閉",info:1});
   if(!L.length)return;
   markInject('<div class="mklist"><table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">研究編號</th><th>第幾筆</th><th>填的</th><th>程式算的</th><th style="text-align:left">狀態</th><th></th></tr></thead><tbody>'+
     L.slice(0,300).map(function(x){return '<tr data-ocrow="'+esc(x.id)+'"><td>'+esc(x.id)+'</td><td style="text-align:center">'+esc(String(x.no))+'</td><td style="text-align:center">'+esc(x.filled)+'</td><td style="text-align:center">'+esc(String(x.calc))+'</td><td>'+(x.signed?"已簽核":x.done?"這一筆已完成":"還沒完成")+'</td><td><button class="btn mini" type="button" data-ocgo="'+esc(x.id)+'">開啟</button></td></tr>';}).join("")+
@@ -9713,7 +9718,7 @@ return {onSession:onSession,onLock:onLock,loadFromBackup:loadFromBackup,count:fu
   _t:{planImport:planImport,impScan:impScan,impFactId:impFactId,timelineSvg:timelineSvg,toIso:toIso,isoOk:isoOk,parseDates:parseDates,expandDoses:expandDoses,normDrug:normDrug,list:function(){return LIST;},cur:function(){return CD;},sums:function(){return SUMS;},today:today,TL:IRAE_TL,SC:IRAE_SCHEMA}};
 })();
 
-window.__build="2026-12-26 11:25 44aa12b nas c211b9·3ae239·6e11f2";
+window.__build="2026-12-26 14:56 cce2ca1 nas ce2fae·3ae239·6e11f2";
 
 /* ---- 寫入失敗的常駐橫幅（2026-10-10，P0）----
    toast 3.4 秒就不見了，不適合用來講「你的變更沒有存上去」。這支讓各模組把那類訊息改走
