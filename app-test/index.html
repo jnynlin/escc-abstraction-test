@@ -473,7 +473,7 @@ tr.ir-new td{animation:irflash 2.6s ease-out;} @keyframes irflash{from{backgroun
   <h1>ESCC 病歷摘錄工作台</h1>
   <span class="sp"></span>
   <input id="who" type="hidden"><select id="role" hidden><option value="abstractor">登錄人員</option><option value="physician">醫師</option><option value="auditor">稽核員</option></select>
-  <span class="sync" id="sync"></span><span class="chip" id="chip"></span><span class="buildmark" id="buildmark" title="建置版本（回報問題時請一起提供）">2026-12-26 20:27 62465b8 nas 6c7d1c·3ae239·6e11f2</span><button class="btn" type="button" id="bSwitch" hidden>切換作業</button><button class="btn" type="button" id="bAssign" hidden>分派病人</button><button class="btn" type="button" id="bUsers" hidden>帳號管理</button><button class="btn" type="button" id="bRec" hidden>復原碼</button><button class="btn" type="button" id="bPw">變更密碼</button><button class="btn" type="button" id="bLock">登出</button>
+  <span class="sync" id="sync"></span><span class="chip" id="chip"></span><span class="buildmark" id="buildmark" title="建置版本（回報問題時請一起提供）">2026-12-26 21:09 480ff87 nas 6c7d1c·3ae239·6e11f2</span><button class="btn" type="button" id="bSwitch" hidden>切換作業</button><button class="btn" type="button" id="bAssign" hidden>分派病人</button><button class="btn" type="button" id="bUsers" hidden>帳號管理</button><button class="btn" type="button" id="bRec" hidden>復原碼</button><button class="btn" type="button" id="bPw">變更密碼</button><button class="btn" type="button" id="bLock">登出</button>
   <div class="menu" id="menu">
     <button class="btn" type="button" id="bMenu" aria-haspopup="true">資料 ▾</button>
     <div class="dd" role="menu">
@@ -2046,6 +2046,8 @@ var SEC=(function(){
     .then(function(st){if(!STUDIES.some(function(z){return z.sid===st.sid;})){STUDIES=STUDIES.concat([st]).sort(byMode);}var sw=$("#bSwitch");if(sw&&SESSION&&!SESSION.offline)sw.hidden=STUDIES.length<2;if(SESSION)secLog("建立 irAE 登錄空間 "+st.sid);return st;});}
   function switchSpace(){if(!SESSION||SESSION.offline||!CHOOSER_USER||STUDIES.length<2)return Promise.resolve();
     var u=CHOOSER_USER,p=PROFILE;try{tick();}catch(e){}
+    /* W-84：核准成員、匯入、備份、收件這類多步驟的動作還沒做完時不切換（否則會停在半途） */
+    if(OPS>0){toast("還有動作正在進行（核准成員、匯入、備份或收件），請等畫面顯示完成後再切換作業");return Promise.resolve();}
     /* W-82：沒有網路時不等 10 秒，直接說明（否則每試一次就多兩筆安全紀錄，而且一定卡住） */
     if(typeof navigator!=="undefined"&&navigator.onLine===false){toast("目前沒有網路，資料還沒辦法送到雲端，先不切換作業。恢復連線後再試；要離開請按「鎖定」");return Promise.resolve();}
     secLog("切換作業");toast("正在把資料送到雲端，請稍候…");
@@ -2058,18 +2060,25 @@ var SEC=(function(){
       uiFreeze(false);
       if(g0!==sessionGen||!SESSION){RETURN_TO=null;return;}   /* 等待期間已被鎖定或登出 */
       if(stalled){RETURN_TO=null;toast("還有資料沒有送到雲端（網路可能不穩），這次先不切換作業。請等同步完成再試一次");secLog("切換作業取消：寫入尚未送達");return;}
-      /* W-82：「送達」不等於「存成功」——被伺服器拒絕（別處已改過）或單筆過大的病人不會存進去。有這種情況就先不切換，請她照畫面上的紅色提醒處理 */
+      /* W-82／W-84：「送達」不等於「存成功」。被伺服器拒絕（別處已改過）或單筆過大的病人存不進去，而且之後也補存不了；
+         切換作業或鎖定都會放棄那些修改。W-82 的提示叫人「處理完再試、不行就鎖定」——照做會直接丟資料（獨立審閱）。
+         改成說實話，讓她自己決定：先不切換（去抄下要保留的內容），或放棄那些修改並切換。 */
       var nc=Object.keys(conflicts).length,nb=Object.keys(big).length;
-      if(nc||nb||pendingW>0){RETURN_TO=null;toast("有 "+(nc+nb||pendingW)+" 位病人的修改還沒有存到雲端（見畫面上方的紅色提醒），先不切換作業。處理完再試；若無法處理，請按「鎖定」後重新登入");secLog("切換作業取消：有未存成功的修改");return;}
+      var go=function(){
       closePanels();ASG.sel={};
-      if(typeof PROM!=="undefined")PROM.onLock();if(typeof IRAE!=="undefined")IRAE.onLock();DB=emptyDB();DEKS={};DOCS={};USERS={};MEMBERS={};GLOBAL=null;SESSION=null;cur=null;STATE={};trainBar();
-      sessionGen++;pendingW=0;globalFail=false;conflicts={};big={};warned={};if(window.failBarHide)window.failBarHide();
-      $("#main").innerHTML="";$("#dock").hidden=true;$("#list").innerHTML="";var bb=$("#bkbar");if(bb)bb.hidden=true;$("#auth").hidden=false;err("");
-      /* 重新讀一次自己的帳號文件：登入後才被主持人加進別的空間的人，切換作業時才看得到（舊版會沿用登入當下的 profile） */
-      /* H-12：切換作業時才發現帳號已被停用（或改回待核准）：原本沿用登入當下的資料繼續進入，現在直接登出 */
-      return col("users").doc(u.uid).get().then(function(d){var p2=d.exists?d.data():p;
-        if(p2.role==="pending"||p2.role==="disabled"){secLog("切換作業時帳號已"+(p2.role==="disabled"?"停用":"改為待核准")+"，登出");return AUTH.signOut().catch(function(){}).then(function(){wipe();err(p2.role==="disabled"?"此帳號已停用，請聯絡主持人":"此帳號正在等待主持人核准");});}
-        PROFILE=p2;return start(u,p2);},function(){return start(u,p);});});}
+        if(typeof PROM!=="undefined")PROM.onLock();if(typeof IRAE!=="undefined")IRAE.onLock();DB=emptyDB();DEKS={};DOCS={};USERS={};MEMBERS={};GLOBAL=null;SESSION=null;cur=null;STATE={};trainBar();
+        sessionGen++;pendingW=0;globalFail=false;conflicts={};big={};warned={};if(window.failBarHide)window.failBarHide();
+        $("#main").innerHTML="";$("#dock").hidden=true;$("#list").innerHTML="";var bb=$("#bkbar");if(bb)bb.hidden=true;$("#auth").hidden=false;err("");
+        /* 重新讀一次自己的帳號文件：登入後才被主持人加進別的空間的人，切換作業時才看得到（舊版會沿用登入當下的 profile） */
+        /* H-12：切換作業時才發現帳號已被停用（或改回待核准）：原本沿用登入當下的資料繼續進入，現在直接登出 */
+        return col("users").doc(u.uid).get().then(function(d){var p2=d.exists?d.data():p;
+          if(p2.role==="pending"||p2.role==="disabled"){secLog("切換作業時帳號已"+(p2.role==="disabled"?"停用":"改為待核准")+"，登出");return AUTH.signOut().catch(function(){}).then(function(){wipe();err(p2.role==="disabled"?"此帳號已停用，請聯絡主持人":"此帳號正在等待主持人核准");});}
+          PROFILE=p2;return start(u,p2);},function(){return start(u,p);});};
+      if(pendingW>0&&!nc&&!nb){RETURN_TO=null;toast("還有資料正在存到雲端，請等右上角顯示已同步再切換作業");secLog("切換作業取消：仍有寫入進行中");return;}
+      if(nc||nb){secLog("切換作業：有 "+(nc+nb)+" 位病人的修改存不進雲端，詢問是否放棄");
+        return dialog({title:"有 "+(nc+nb)+" 位病人的修改存不進雲端",msg:"原因是別處已經改過同一位病人，或單筆資料過大（見畫面上方的紅色提醒）。這些修改之後也補存不了；切換作業或鎖定都會放棄它們。要保留的內容請先抄下來，回來重新登入後再補登。",ok:"放棄這些修改並切換",no:"先不切換"})
+          .then(function(v){if(g0!==sessionGen||!SESSION){RETURN_TO=null;return;}if(!v){RETURN_TO=null;secLog("切換作業取消：保留未存的修改");return;}secLog("切換作業：放棄未存的修改");return go();});}
+      return go();});}
   function enter(u,p,st){RETURN_TO=null;CHOOSER_CANCEL=null;
     try{if(window.history&&history.state&&history.state.chooser)history.replaceState({},"");}catch(e){}
     SESSION={uid:u.uid,email:u.email,name:p.name||u.email,role:p.role==="admin"?"manager":"abstractor",fbRole:p.role,sid:st.sid,studyName:st.name,mode:st.mode||"",training:!!st.training};
@@ -2096,10 +2105,15 @@ var SEC=(function(){
      中途鎖定或切換作業，後面的步驟會落到另一個登入狀態或另一個空間。sessGuard() 在動作開始時記下世代，之後每一步之前核對；不同就中止並說明。 */
   var GONE_MSG="作業空間已切換或已登出，這個動作沒有做完。請回到原來的作業空間確認結果，必要時重做";
   function sessGuard(){var g0=sessionGen;return function(v){if(g0!==sessionGen||!SESSION)throw new Error(GONE_MSG);return v;};}
+  /* W-84（2026-12-26，W-82 的獨立審閱）：世代檢查只能讓動作「停下來」，停在半途一樣麻煩（成員加了但金鑰沒授權、受試者建了但內容沒寫）。
+     所以多步驟的動作進行中，就不讓切換作業。busyOp(p) 記「有幾個動作還沒做完」；做完或失敗都會減回去；鎖定時歸零。 */
+  var OPS=0;
+  function busyOp(p){var g0=sessionGen;OPS++;var dn=function(){if(g0===sessionGen)OPS=Math.max(0,OPS-1);};
+    return Promise.resolve(p).then(function(v){dn();return v;},function(e){dn();throw e;});}
   function wipe(){if(typeof PROM!=="undefined")PROM.onLock();if(typeof IRAE!=="undefined")IRAE.onLock();
     /* W-79（2026-12-26）：登錄進度表、報告帶入比對、已登錄資料總覽是蓋在畫面上的獨立面板，鎖定時原本沒有關——下一位登入後會看到上一位留下的面板，
        匯出鈕也還能下載上一位的資料（獨立審閱 12-26）。鎖定時一律關掉並移除。 */
-    closePanels();uiFreeze(false);RETURN_TO=null;try{ASG.sel={};}catch(e){}   /* W-80：分派病人的勾選不留到下一次登入（原本鎖定後還在，再按「分派給這位」會套用到先前勾過、甚至已被篩選隱藏的病人） */
+    closePanels();uiFreeze(false);RETURN_TO=null;OPS=0;try{ASG.sel={};}catch(e){}   /* W-80：分派病人的勾選不留到下一次登入（原本鎖定後還在，再按「分派給這位」會套用到先前勾過、甚至已被篩選隱藏的病人） */
     clearTimeout(saveT);saveT=null;conflicts={};big={};warned={};if(wbShown){wbShown=false;if(window.waitBarHide)window.waitBarHide();}DB=emptyDB();DEKS={};DOCS={};USERS={};MEMBERS={};GLOBAL=null;PRIV=null;PW=null;SESSION=null;PROFILE=null;cur=null;STATE={};trainBar();
     sessionGen++;pendingW=0;globalFail=false;pendingLogs=[];CHOOSER_USER=null;STUDIES=[];   /* 修訂第 3 項：清掉上一位使用者的作業空間清單，閒置登出後不能再從選擇畫面進入 */
     /* 2026-12-17 W-54 審閱：鎖定時對話框還開著的話一併關掉並清空（裡面可能是病人的記號說明；下一位登入的人不該看到，也不該能按下去送出） */
@@ -2139,18 +2153,18 @@ var SEC=(function(){
   function setRole(uid,role,name,days){if(!isAdmin())return Promise.reject(new Error("只有主持人可以核准"));
     var sid=SESSION.sid,upd={approvedAt:TS(),approvedBy:SESSION.uid},join=["abstractor","nurse","doctor","pharm"].indexOf(role)>=0;upd.role=join||role==="user"?"user":role;if(name)upd.name=name;
     if(join)upd["studies."+sid]=true;var ck=sessGuard();
-    return col("users").doc(uid).update(upd).then(ck).then(function(){if(join){var md={role:role,name:name||USERS[uid].name||"",at:TS()};if(role==="pharm")md.until=untilOf(days>0?days:PHARM_DAYS);return col("members").doc(uid).set(md);}})
-      .then(ck).then(refreshUsers).then(ck).then(function(){secLog((join?"核准並加入本研究("+RN[role]+") ":"設定帳號 "+upd.role+" ")+USERS[uid].email);return (join?(SESSION.mode==="irae"?iraeGrant(uid):(role==="abstractor"?regrant(uid):PROM.grant(uid))):Promise.resolve()).then(ck).then(function(){return role==="nurse"||role==="doctor"?0:promRevokeStale();});});}
+    return busyOp(col("users").doc(uid).update(upd).then(ck).then(function(){if(join){var md={role:role,name:name||USERS[uid].name||"",at:TS()};if(role==="pharm")md.until=untilOf(days>0?days:PHARM_DAYS);return col("members").doc(uid).set(md);}})
+      .then(ck).then(refreshUsers).then(ck).then(function(){secLog((join?"核准並加入本研究("+RN[role]+") ":"設定帳號 "+upd.role+" ")+USERS[uid].email);return (join?(SESSION.mode==="irae"?iraeGrant(uid):(role==="abstractor"?regrant(uid):PROM.grant(uid))):Promise.resolve()).then(ck).then(function(){return role==="nurse"||role==="doctor"?0:promRevokeStale();});}));}
   /* 延長有效期限:從「今天或原到期日,取較晚者」再加 days 天;到期後金鑰可能已被收回,延長後重新授權 */
   function extendMember(uid,days){if(!isAdmin())return Promise.reject(new Error("只有主持人可以延長"));var mb=MEMBERS[uid];if(!mb)return Promise.reject(new Error("不是本研究成員"));
     var base=Math.max(Date.now(),mb.until&&mb.until.toMillis?mb.until.toMillis():0),nu=firebase.firestore.Timestamp.fromMillis(base+(days||PHARM_DAYS)*864e5);
-    return col("members").doc(uid).update({until:nu}).then(sessGuard()).then(function(){mb.until=nu;secLog("延長 "+(USERS[uid]&&USERS[uid].email||uid)+" 至 "+nu.toDate().toISOString().slice(0,10));
-      return SESSION.mode==="prom"&&typeof PROM!=="undefined"?PROM.grant(uid):0;});}
+    return busyOp(col("members").doc(uid).update({until:nu}).then(sessGuard()).then(function(){mb.until=nu;secLog("延長 "+(USERS[uid]&&USERS[uid].email||uid)+" 至 "+nu.toDate().toISOString().slice(0,10));
+      return SESSION.mode==="prom"&&typeof PROM!=="undefined"?PROM.grant(uid):0;}));}
   /* irAE 空間：核准成員（研究助理／醫師）時授權 irAE 金鑰；移出時收回。失敗不擋主要動作，會 console.warn */
   function iraeGrant(uid){return typeof IRAE!=="undefined"?IRAE.grantOne(uid):Promise.resolve();}
   function leaveStudy(uid){if(!isAdmin())return Promise.reject(new Error("只有主持人可以設定"));
     var ck=sessGuard();
-    return col("members").doc(uid).set({role:"disabled",at:TS()},{merge:true}).then(ck).then(refreshUsers).then(ck).then(function(){secLog("移出本研究 "+USERS[uid].email);}).then(function(){return SESSION.mode==="irae"&&typeof IRAE!=="undefined"?IRAE.revokeOne(uid).catch(function(e){console.warn("irAE 金鑰收回失敗",e);return 0;}):0;}).then(ck).then(promRevokeStale);}
+    return busyOp(col("members").doc(uid).set({role:"disabled",at:TS()},{merge:true}).then(ck).then(refreshUsers).then(ck).then(function(){secLog("移出本研究 "+USERS[uid].email);}).then(function(){return SESSION.mode==="irae"&&typeof IRAE!=="undefined"?IRAE.revokeOne(uid).catch(function(e){console.warn("irAE 金鑰收回失敗",e);return 0;}):0;}).then(ck).then(promRevokeStale));}
   /* 收回已非個管師/醫師者的 ePRO 金鑰；失敗不擋主要動作(規則本來就已擋讀)，下次主持人開 ePRO 分頁會自動補收 */
   function promRevokeStale(){return (typeof PROM!=="undefined"&&PROM.revokeStale)?PROM.revokeStale().catch(function(e){console.warn("ePRO 金鑰收回失敗，下次開啟 ePRO 分頁時將補行收回",e);return 0;}):Promise.resolve(0);}
   function staleRegrant(){var jobs=[];DB.order.forEach(function(id){var d=DOCS[id],u=d&&d.assignee;if(!u||!USERS[u]||!d.kfp||!d.kfp[u])return;
@@ -2160,7 +2174,7 @@ var SEC=(function(){
   function setAssignee(id,uid){var d=DOCS[id];if(!d)return Promise.resolve();var keys={},kfp={};keys[SESSION.uid]=d.keys[SESSION.uid];
     var p=uid?Promise.all([rsaWrap(USERS[uid].pub,DEKS[id].raw),fpOf(USERS[uid].pub)]).then(function(x){keys[uid]=x[0];kfp[uid]=x[1];}):Promise.resolve();
     return p.then(function(){d.ver+=1;d.keys=keys;d.kfp=kfp;d.assignee=uid||"";DB.assign[id]=uid||"";track(col("patients").doc(id).update({assignee:uid||"",keys:keys,kfp:kfp,ver:d.ver,updatedAt:TS(),updatedBy:SESSION.uid}),id);});}
-  function refreshUsers(){return Promise.all([col("users").get(),col("members").get()]).then(function(r){USERS={};r[0].forEach(function(u){USERS[u.id]=u.data();});MEMBERS={};r[1].forEach(function(m){MEMBERS[m.id]=m.data();});});}
+  function refreshUsers(){var g0=sessionGen;return Promise.all([col("users").get(),col("members").get()]).then(function(r){if(g0!==sessionGen)return; /* W-84：晚到的名單不能蓋掉另一個登入狀態或另一個空間的名單 */USERS={};r[0].forEach(function(u){USERS[u.id]=u.data();});MEMBERS={};r[1].forEach(function(m){MEMBERS[m.id]=m.data();});});}
   function abstractors(){return Object.keys(MEMBERS).filter(function(k){return MEMBERS[k].role==="abstractor"&&USERS[k]&&USERS[k].role==="user";});}
   function uname(uid){var u=USERS[uid];return u?(u.name||u.email):uid;}
   function assignEven(uids,pick){if(!isAdmin())throw new Error("只有主持人可以分派");if(!uids.length)throw new Error("請勾選登錄人員");
@@ -2221,7 +2235,7 @@ var SEC=(function(){
     if(days!==null&&days<BACKUP_DAYS){bb.hidden=true;return;}
     $("#bkmsg").textContent=days===null?"雲端尚無任何加密備份。":"已經 "+days+" 天沒有下載加密備份(建議每 "+BACKUP_DAYS+" 天一次)。";bb.hidden=false;}
   function backupName(){return (SESSION&&SESSION.sid||DEFAULT_SID)+"_cloud_backup_ENCRYPTED_"+nameStamp()+".json";}
-  function doBackup(){var g1=sessionGen;return backupString().then(function(t){if(g1!==sessionGen||!SESSION)throw new Error("備份進行中已切換作業或登出，這次備份作廢，請重新備份");offer(backupName(),t);
+  function doBackup(){var g1=sessionGen;return busyOp(backupString()).then(function(t){if(g1!==sessionGen||!SESSION)throw new Error("備份進行中已切換作業或登出，這次備份作廢，請重新備份");offer(backupName(),t);
     toast("請將備份檔存至 J:\\escc_cmuh\\cloud_backups\\（NAS），勿僅保留於下載資料夾");}).catch(function(e){toast(cErr(e));});}
   /* open an encrypted backup file without Firebase (read-only): password or recovery code -> investigator key -> every patient */
   function openBackupText(text,pw,code){
@@ -2476,11 +2490,11 @@ var SEC=(function(){
   function hasData(id){var r=DB.rec[id];if(!r)return false;return FORMS.some(function(f){var x=r[f.id];return f.rep?(x&&x.length>0):(x&&x._s>0);});}
   function deletePatients(ids){if(!isAdmin())return Promise.reject(new Error("只有主持人可以刪除"));
     var ck=sessGuard();   /* W-82：回應晚到時若已換了登入狀態或空間，不能去改「目前」的資料與稽核名單 */
-    return flush().then(ck).then(function(){return Promise.all(ids.map(function(id){return col("patients").doc(id).delete().then(ck).then(function(){
+    return busyOp(flush().then(ck).then(function(){return Promise.all(ids.map(function(id){return col("patients").doc(id).delete().then(ck).then(function(){
       secLog("刪除病人 "+id+(hasData(id)?"(含摘錄內容)":"(無摘錄內容)"));
       DB.order=DB.order.filter(function(x){return x!==id;});delete DB.pre[id];delete DB.rec[id];delete DB.aud[id];delete DB.assign[id];DB.q=DB.q.filter(function(q){return q.sid!==id;});
       DB.shadow=(DB.shadow||[]).filter(function(s){return s.sid!==id;});DB.audSample=(DB.audSample||[]).filter(function(x){return x!==id;});delete DOCS[id];delete DEKS[id];delete conflicts[id];delete big[id];delete STATE[id];});}));})
-      .then(ck).then(function(){if(cur&&ids.indexOf(cur)>=0)cur=null;return writeGlobal();}).then(function(){return ids.length;});}
+      .then(ck).then(function(){if(cur&&ids.indexOf(cur)>=0)cur=null;return writeGlobal();}).then(function(){return ids.length;}));}
   function asgRows(){var g=ASG.g,y=ASG.y,w=ASG.who,t=ASG.tag,q=ASG.q.trim().toUpperCase();
     return DB.order.filter(function(id){var p=DB.pre[id]||{},a=DB.assign[id]||"";
       return (!g||cohortOf(id)===g)&&(!y||String(p.dx_year)===y)&&(!w||(w==="_none"?!a:a===w))&&(!t||tagsOf(id).indexOf(t)>=0)&&(!q||id.toUpperCase().indexOf(q)>=0);});}
@@ -2569,7 +2583,7 @@ var SEC=(function(){
     showAuth();return Promise.resolve();
   }
   return {backupName:backupName,training:inTraining,backupBar:backupBar,doBackup:doBackup,lastBackup:function(){return lastBackup;},session:function(){return SESSION;},init:init,can:can,backupString:backupString,restoreText:restoreText,secLog:secLog,persist:persist,flush:flush,blocked:blocked,settled:settled,uname:uname,
-    _x:{guard:sessGuard,createPromSpace:createPromSpace,createIraeSpace:createIraeSpace,createTrainSpace:createTrainSpace,studies:function(){return STUDIES;},switchSpace:switchSpace,col:col,TS:TS,rsaWrap:rsaWrap,rsaUnwrap:rsaUnwrap,aesKey:aesKey,aesEnc:aesEnc,aesDec:aesDec,rnd:rnd,fpOf:fpOf,isAdmin:isAdmin,cErr:cErr,profile:function(){return PROFILE;},users:function(){return USERS;},members:function(){return MEMBERS;},refreshUsers:refreshUsers}};
+    _x:{guard:sessGuard,busyOp:busyOp,createPromSpace:createPromSpace,createIraeSpace:createIraeSpace,createTrainSpace:createTrainSpace,studies:function(){return STUDIES;},switchSpace:switchSpace,col:col,TS:TS,rsaWrap:rsaWrap,rsaUnwrap:rsaUnwrap,aesKey:aesKey,aesEnc:aesEnc,aesDec:aesDec,rnd:rnd,fpOf:fpOf,isAdmin:isAdmin,cErr:cErr,profile:function(){return PROFILE;},users:function(){return USERS;},members:function(){return MEMBERS;},refreshUsers:refreshUsers}};
 })();
 /* 訓練空間匯出的檔案一律加前綴，避免和正式摘錄的匯出檔混在一起（2026-11-18） */
 (function(){var _offer=offer;offer=function(name,data,after){var t=false;try{t=SEC.training();}catch(e){}return _offer(t?"訓練空間_"+name:name,data,after);};})();
@@ -8647,7 +8661,7 @@ function listClean(l){if(!l||typeof l!=="object"||l.v!==1||!l.a||typeof l.a!=="o
   if(l.autoN!=null)o.autoN=Math.max(0,Math.min(99,parseInt(l.autoN,10)||0));
   return o;}
 function consumeInbox(){if(!PK)return Promise.reject(new Error("ePRO 金鑰未載入"));var uid=meUid(),n=0,skipped=0,errs=[],ck=x().guard();   /* W-82：收件途中換了登入狀態或空間就停，不把病人送來的紀錄用另一個空間的金鑰寫到別處 */
-  return x().col("prom_inbox").get().then(ck).then(function(qs){var docs=[];qs.forEach(function(d){if(!d.data().consumed)docs.push(d);});
+  return x().busyOp(x().col("prom_inbox").get().then(ck).then(function(qs){var docs=[];qs.forEach(function(d){if(!d.data().consumed)docs.push(d);});
     return docs.reduce(function(p,d){return p.then(ck).then(function(){var m=d.data(),w=m.wrapped&&m.wrapped[uid];if(!w){skipped++;return;}
       return x().rsaUnwrap(w).then(function(raw){return x().aesKey(raw);}).then(function(k){return x().aesDec(k,{iv:m.iv,ct:m.ct});}).then(function(u){var body=JSON.parse(dec.decode(u));
         return x().col("tokens").doc(m.tid).get().then(ck).then(function(td){if(!td.exists)throw new Error("連結不存在 "+m.tid);var tk=td.data();
@@ -8663,7 +8677,7 @@ function consumeInbox(){if(!PK)return Promise.reject(new Error("ePRO 金鑰未�
             if(tk.kind==="visit"&&!tk.revoked){tu.revoked=true;tu.revokedBy=uid;tu.revokedAt=x().TS();}
             if(!Object.keys(tu).length)tu=null;  /* 單次權杖：收件即作廢，轉傳的連結不能再送 */
             return Promise.all([x().col("prom_inbox").doc(d.id).update({consumed:true,consumedBy:uid,consumedAt:x().TS(),promId:id})].concat(tu?[x().col("tokens").doc(m.tid).update(tu)]:[]));});});})
-        .catch(function(e){errs.push(d.id+": "+(e&&e.message||e));});});},Promise.resolve()).then(function(){if(n)SEC.secLog("收件 "+n+" 筆 PROM");return {n:n,skipped:skipped,errors:errs};});});}
+        .catch(function(e){errs.push(d.id+": "+(e&&e.message||e));});});},Promise.resolve()).then(function(){if(n)SEC.secLog("收件 "+n+" 筆 PROM");return {n:n,skipped:skipped,errors:errs};});}));}   /* W-84：收件進行中不讓切換作業（busyOp） */
 
 /* ---------- 示範資料（合成，研究編號 ESCC90xx，只在測試用） ---------- */
 var BASE={fatigue:{present:0},fever:{present:0},diarrhea:{baseline:1,now:1,consistency:0,blood:0,abd_pain:0},breath:{exertion:0,cough:0,new_worse:0},rash:{present:0},itch:{present:0},
@@ -8952,7 +8966,7 @@ VIEW=false;var h1=document.querySelector("h1");if(h1){if(!h1.dataset.orig)h1.dat
   if(clin()){document.body.classList.add("prom-only");render();}else{document.body.classList.remove("prom-only");if(x().isAdmin())ensureButton();var b=$("#bProm");if(b)b.hidden=!x().isAdmin()||(!!s.offline&&!LOADED);
     if(promSpace()&&x().isAdmin()&&!s.offline){loadAll().then(function(){return regrantStale();}).then(function(){return revokeStale();}).then(function(){render();},function(e){toast(e.message||x().cErr(e));});}}}
 function onLeave(){VIEW=false;document.body.classList.remove("prom-view");document.documentElement.style.fontSize="";var pb=$("#bProm");if(pb)pb.classList.remove("on");}
-function onLock(){VIEW=false;LOADED=false;PK=null;RECS={};ORDER=[];SEL=null;DRAFT={};FORM={}; /* W-79：還沒送出的電話確認與備註草稿不留給下一位登入的人（原本鎖定後還在，下一位開同一筆會看到並可能以自己的名義送出） */
+function onLock(){VIEW=false;LOADED=false;PK=null;RECS={};ORDER=[];SEL=null;DRAFT={};FORM={};NOTES=[];LASTC=null; /* W-79：還沒送出的電話確認與備註草稿不留給下一位登入的人（原本鎖定後還在，下一位開同一筆會看到並可能以自己的名義送出） */
   document.documentElement.style.fontSize="";document.body.classList.remove("prom-only");document.body.classList.remove("prom-space");var h1=document.querySelector("h1");if(h1&&h1.dataset.orig)h1.textContent=h1.dataset.orig;var b=$("#bProm");if(b)b.hidden=true;}
 return {loadAll:loadAll,render:render,onSession:onSession,onLock:onLock,onLeave:onLeave,grant:grant,revoke:revoke,regrantStale:regrantStale,revokeStale:revokeStale,loadDemo:loadDemo,importPayload:importPayload,review:review,confirm:confirm,reopen:reopen,remove:remove,create:create,
   issueToken:issueToken,issueTokens:issueTokens,revokeToken:revokeToken,cleanScan:cleanScan,cleanApply:cleanApply,openCleanTest:openCleanTest,listTokens:listTokens,tokLink:tokLink,consumeInbox:consumeInbox,writeRecipients:writeRecipients,lastConsume:lastConsume,purgeInbox:purgeInbox,loadFromBackup:loadFromBackup,qrSvg:qrSvg,
@@ -9725,9 +9739,9 @@ function impExisting(ids){return store().loadList().then(function(r){var m={},jo
     jobs.push(store().loadSubject(s.id,s).then(function(v){var o={};v.facts.concat(v.confirms).forEach(function(f){o[f.id]=1;});m[s.id]={ids:o,bad:v.undecryptable>0};},function(){m[s.id]={ids:{},bad:true};}));});
   return Promise.all(jobs).then(function(){return m;});});}
 function runImport(P,tag,onP){var list=P.subjects.filter(function(e){return e.status==="new"||e.status==="resume";}),R={subjects:0,facts:0,errors:[]},total=P.totals.pending,st=store(),ck=x().guard();   /* W-82：匯入途中換了登入狀態或空間就停，剩下的不寫到另一個空間 */
-  return pool(list,4,function(e){try{ck();}catch(g){R.errors.push({id:e.id,msg:msgOf(g)});return Promise.resolve();}var start=e.status==="new"?st.createSubject(e.id,e.subjectDoc).then(function(){return st.logAct(e.id,"subject:import",tag);}):st.logAct(e.id,"subject:import-resume",tag);
+  return x().busyOp(pool(list,4,function(e){try{ck();}catch(g){R.errors.push({id:e.id,msg:msgOf(g)});return Promise.resolve();}var start=e.status==="new"?st.createSubject(e.id,e.subjectDoc).then(function(){return st.logAct(e.id,"subject:import",tag);}):st.logAct(e.id,"subject:import-resume",tag);
     return start.then(ck).then(function(){return e.pending.reduce(function(pr,it){return pr.then(ck).then(function(){return (it.store==="facts"?st.addFact:st.addConfirm)(e.id,it.kind,it.data,{id:it.id});}).then(function(){R.facts++;if(onP)onP(R,total);});},Promise.resolve());})
-      .then(function(){R.subjects++;if(onP)onP(R,total);},function(err2){R.errors.push({id:e.id,msg:msgOf(err2)});});}).then(function(){return R;});}
+      .then(function(){R.subjects++;if(onP)onP(R,total);},function(err2){R.errors.push({id:e.id,msg:msgOf(err2)});});}).then(function(){return R;}));}   /* W-84：匯入進行中不讓切換作業（busyOp） */
 function canImport(){var s=S();return !!s&&!s.offline&&canWrite()&&x().isAdmin();}
 var IMP_ST={"new":"新增","resume":"接續（補寫）","done":"已匯入過","blocked":"已存在（不寫）","invalid":"不合格"};
 function impPreview(P){
@@ -9785,7 +9799,7 @@ return {onSession:onSession,onLock:onLock,loadFromBackup:loadFromBackup,count:fu
   _t:{planImport:planImport,impScan:impScan,impFactId:impFactId,timelineSvg:timelineSvg,toIso:toIso,isoOk:isoOk,parseDates:parseDates,expandDoses:expandDoses,normDrug:normDrug,list:function(){return LIST;},cur:function(){return CD;},sums:function(){return SUMS;},today:today,TL:IRAE_TL,SC:IRAE_SCHEMA}};
 })();
 
-window.__build="2026-12-26 20:27 62465b8 nas 6c7d1c·3ae239·6e11f2";
+window.__build="2026-12-26 21:09 480ff87 nas 6c7d1c·3ae239·6e11f2";
 
 /* ---- 寫入失敗的常駐橫幅（2026-10-10，P0）----
    toast 3.4 秒就不見了，不適合用來講「你的變更沒有存上去」。這支讓各模組把那類訊息改走
