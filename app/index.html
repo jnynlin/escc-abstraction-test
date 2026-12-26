@@ -472,7 +472,7 @@ tr.ir-new td{animation:irflash 2.6s ease-out;} @keyframes irflash{from{backgroun
   <h1>ESCC 病歷摘錄工作台</h1>
   <span class="sp"></span>
   <input id="who" type="hidden"><select id="role" hidden><option value="abstractor">登錄人員</option><option value="physician">醫師</option><option value="auditor">稽核員</option></select>
-  <span class="sync" id="sync"></span><span class="chip" id="chip"></span><span class="buildmark" id="buildmark" title="建置版本（回報問題時請一起提供）">2026-12-26 16:46 203917b nas ce2fae·3ae239·6e11f2</span><button class="btn" type="button" id="bSwitch" hidden>切換作業</button><button class="btn" type="button" id="bAssign" hidden>分派病人</button><button class="btn" type="button" id="bUsers" hidden>帳號管理</button><button class="btn" type="button" id="bRec" hidden>復原碼</button><button class="btn" type="button" id="bPw">變更密碼</button><button class="btn" type="button" id="bLock">登出</button>
+  <span class="sync" id="sync"></span><span class="chip" id="chip"></span><span class="buildmark" id="buildmark" title="建置版本（回報問題時請一起提供）">2026-12-26 18:46 a855865 nas ce2fae·3ae239·6e11f2</span><button class="btn" type="button" id="bSwitch" hidden>切換作業</button><button class="btn" type="button" id="bAssign" hidden>分派病人</button><button class="btn" type="button" id="bUsers" hidden>帳號管理</button><button class="btn" type="button" id="bRec" hidden>復原碼</button><button class="btn" type="button" id="bPw">變更密碼</button><button class="btn" type="button" id="bLock">登出</button>
   <div class="menu" id="menu">
     <button class="btn" type="button" id="bMenu" aria-haspopup="true">資料 ▾</button>
     <div class="dd" role="menu">
@@ -1380,6 +1380,13 @@ $("#bDone").onclick=completeForm;
    對話框確認後的程式多半在「確認的那一刻」才讀目前是哪一位病人，於是可能寫到別位病人或把修改紀錄記到別位病人（獨立審閱 12-26）。
    改法：#modal 有 open 時，把 body 底下其他區塊設成 inert（不能聚焦、不能點、輔助科技也讀不到），關掉時還原。
    用 MutationObserver 看 #modal 的 class，所以不管是哪一段程式開關對話框都會跟到。舊瀏覽器沒有 inert 就維持原樣。 */
+/* W-81（2026-12-26）：畫面上有「蓋住主畫面的東西」時，頁面層級的快捷鍵一律不作用。
+   蓋住主畫面的東西＝對話框（#modal.open）、三個全螢幕面板（#pgv 登錄進度表、#ivw 報告帶入比對、#dsh 已登錄資料總覽）、登入／救援碼畫面（#auth 顯示中）。
+   W-80 只檢查對話框；獨立審閱指出面板蓋著時，問卷審閱的 j／k／0–4／Enter 與 Ctrl+Enter 仍會作用到底下看不見的那一筆。
+   三個面板自己的 Esc（關面板）不能用這個函式（面板在就會擋到自己），它們只檢查對話框。 */
+function uiBlocked(){var m=document.getElementById("modal");if(m&&m.classList.contains("open"))return true;
+  if(document.getElementById("pgv")||document.getElementById("ivw")||document.getElementById("dsh"))return true;
+  var a=document.getElementById("auth");return !!(a&&!a.hidden);}
 function modalInertSync(){var m=document.getElementById("modal");if(!m)return;var on=m.classList.contains("open");
   [].forEach.call(document.body.children,function(el){if(el===m||el.id==="toast"||el.tagName==="SCRIPT"||el.tagName==="STYLE")return;
     try{if(on){if(!el.inert){el.inert=true;el.setAttribute("data-minert","1");}}else if(el.getAttribute("data-minert")){el.inert=false;el.removeAttribute("data-minert");}}catch(e){}});}
@@ -1506,7 +1513,7 @@ $("#bNext").onclick=function(){
   var ids=queueIds(),i=ids.indexOf(cur),rest=ids.filter(function(id){return id!==cur;}),nx=rest[i>=0?Math.min(i,rest.length-1):0];
   if(!nx){toast("此清單已無下一位");return;}openPt(nx);
 };
-document.addEventListener("keydown",function(e){if((e.ctrlKey||e.metaKey)&&e.key==="Enter"&&cur&&!$("#modal").classList.contains("open")){e.preventDefault();$("#bNext").click();}});
+document.addEventListener("keydown",function(e){if(uiBlocked())return;if((e.ctrlKey||e.metaKey)&&e.key==="Enter"&&cur&&!e.repeat){e.preventDefault();$("#bNext").click();}});
 
 /* ---------- audit (blind re-abstraction) ---------- */
 var AUD_FIELDS=[];FORMS.filter(function(f){return f.audit;}).forEach(function(fm){(BYFORM[fm.id]||[]).forEach(function(f){if(editable(f)&&!f.hide&&f.t!=="notes"&&!/_verified$/.test(f.v))AUD_FIELDS.push(f);});});
@@ -4817,7 +4824,7 @@ var PGV=(function(){
       [x.e,x.w,x.open,x.ret,x.signed?"是":"否",x.assigned?(x.assignee||"已分派"):"未分派",x.lastT,x.lastBy]));});
     return "﻿"+L.map(function(r){return r.map(csvCell).join(",");}).join("\r\n")+"\r\n";}
   function close(){var b=document.getElementById("pgv");if(b)b.remove();document.removeEventListener("keydown",onKey,true);}
-  function onKey(e){if(e.key==="Escape"){e.stopPropagation();close();}}
+  function onKey(e){var md0=document.getElementById("modal");if(md0&&md0.classList.contains("open"))return; /* W-80：對話框開著時快捷鍵不作用 */if(e.key==="Escape"){e.stopPropagation();close();}}
   function open(){
     if(!allowed()){toast("您的身分無此權限");return;}
     css();close();ROWS=rows();if(DEMO==null)DEMO=!ROWS.some(function(x){return !x.demo;}); /* 有真實病人時預設不列示範病人 */
@@ -4967,7 +4974,7 @@ var IVW=(function(){
     keep.forEach(function(x){out.push([DOCIMPORT.KIND_NAME[PICK.k]||PICK.k,PICK.f,fd?fd.l.replace(/（.*$/,""):PICK.f,XLAB[PICK.c],x.prog,x.fin,x.snip].map(q).join(","));});
     return {n:keep.length,text:"\ufeff"+out.join("\r\n")+"\r\n"};}
   function close(){var b=document.getElementById("ivw");if(b)b.remove();document.removeEventListener("keydown",onKey,true);PICK=null;XSEL={};}
-  function onKey(e){if(e.key==="Escape"){e.stopPropagation();close();}}
+  function onKey(e){var md0=document.getElementById("modal");if(md0&&md0.classList.contains("open"))return; /* W-80：對話框開著時快捷鍵不作用 */if(e.key==="Escape"){e.stopPropagation();close();}}
   function open(){if(!allowed()){toast("您的身分無此權限");return;}css();close();
     if(DEMO==null)DEMO=!DB.order.some(function(id){return !/^DEMO/.test(id);});DATA=compute();ALL={from:weekAgo(),unp:false,open:false,sel:{}};XSEL={};XP=false;
     var box=document.createElement("div");box.className="ivw";box.id="ivw";box.setAttribute("role","dialog");box.setAttribute("aria-modal","true");box.setAttribute("aria-labelledby","ivwT");document.body.appendChild(box);render();
@@ -5089,7 +5096,7 @@ var DSH=(function(){
         '<td>'+(w.sign?"●":'<span class="soft">—</span>')+'</td><td class="soft">'+esc(w.last)+'</td></tr>';}).join("")+'</tbody></table></div><p class="soft">符號旁的數字是那個表單登錄了幾筆。點研究編號進入該病人。</p>');
     h.push('</div></div>');box.innerHTML=h.join("");var x=document.getElementById("dshX");if(x)x.focus();}
   function close(){var b=document.getElementById("dsh");if(b)b.remove();document.removeEventListener("keydown",onKey,true);}
-  function onKey(e){if(e.key==="Escape"){e.stopPropagation();close();}}
+  function onKey(e){var md0=document.getElementById("modal");if(md0&&md0.classList.contains("open"))return; /* W-80：對話框開著時快捷鍵不作用 */if(e.key==="Escape"){e.stopPropagation();close();}}
   function open(){if(!allowed()){toast("您的身分無此權限");return;}css();close();
     if(DEMO==null)DEMO=!DB.order.some(function(id){return !/^DEMO/.test(id);});refreshStates();D=compute();
     var box=document.createElement("div");box.className="dsh";box.id="dsh";box.setAttribute("role","dialog");box.setAttribute("aria-modal","true");box.setAttribute("aria-labelledby","dshT");document.body.appendChild(box);render();
@@ -8892,13 +8899,16 @@ function wire(r,en){wireTodo(r);SELB=r.body;rowsEl().forEach(function(row){var t
 function openChart(r,en){var txt=chartText(r.body,en,PICK,($("#pmPlan")||{}).value||"",meName());
   dialog({title:"複製到病歷",msg:"只帶入你確認的等級；系統推估和個管師建議不會帶入。",fields:[{k:"t",label:"內容（全選複製）",type:"textarea",value:txt}],ok:"複製"}).then(function(v){if(!v)return;
     if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(function(){toast("已複製");},function(){toast("請手動全選複製");});else toast("請手動全選複製");});}
-document.addEventListener("keydown",function(ev){if(!VIEW||!S())return;if(/^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName||""))return;var ids=listIds(),idx=ids.indexOf(SEL);
+/* W-80（2026-12-26）：對話框開著時，這些快捷鍵（j／k 換筆、方向鍵、0–4 選等級、Enter 確認）不作用。
+   原本只排除輸入欄位；焦點在對話框的按鈕上時仍會作用到背後的清單（獨立審閱 12-26）。背景雖然已設 inert，但 inert 擋不住 document 層的按鍵事件。
+   不用「一律攔掉按鍵事件」的做法：閒置自動鎖定是靠 document 的 keydown 判斷還有人在操作。 */
+document.addEventListener("keydown",function(ev){if(!VIEW||!S())return;if(typeof uiBlocked==="function"&&uiBlocked())return; /* W-80／W-81：對話框、全螢幕面板或登入畫面蓋著時快捷鍵不作用 */if(/^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName||""))return;var ids=listIds(),idx=ids.indexOf(SEL);
   if(ev.key==="j"||ev.key==="k"){ev.preventDefault();if(!ids.length)return;idx=idx<0?0:(idx+(ev.key==="j"?1:-1)+ids.length)%ids.length;SEL=ids[idx];PICK={};TERMS=[];$$("#pmTbl tr.prow").forEach(function(z){z.classList.toggle("on",z.dataset.id===SEL);});var on=$("#pmTbl tr.prow.on");if(on)on.scrollIntoView({block:"nearest"});drawDetail(SEL);$("#pmDet").scrollTop=0;return;}
   var rs=rowsEl();if(!rs.length)return;if(ev.key==="ArrowDown"){ev.preventDefault();FOCUS=Math.min(FOCUS+1,rs.length-1);paintFocus();return;}if(ev.key==="ArrowUp"){ev.preventDefault();FOCUS=Math.max(FOCUS-1,0);paintFocus();return;}
   if(ev.key==="i"){ev.preventDefault();var d=rs[FOCUS].nextElementSibling;if(d)d.classList.toggle("hid");return;}
   if(/^[0-4]$/.test(ev.key)){var bt=$('.gb[data-g="'+ev.key+'"]',rs[FOCUS]);if(bt){ev.preventDefault();bt.click();}return;}
-  if(ev.key==="Enter"){if(/^(BUTTON|A|SUMMARY)$/.test(ev.target.tagName||""))return;var o=$("#pmOk")||$("#pmRevNext");if(o){ev.preventDefault();o.click();}}});
-document.addEventListener("keydown",function(ev){if(ev.key==="Escape")$$("details.pm-more[open]").forEach(function(d){d.removeAttribute("open");});});
+  if(ev.key==="Enter"){if(ev.repeat)return; /* W-81：按住不放的重複鍵不算（對話框剛用 Enter 關掉時，不會連帶把底下這一筆也確認掉） */if(/^(BUTTON|A|SUMMARY)$/.test(ev.target.tagName||""))return;var o=$("#pmOk")||$("#pmRevNext");if(o){ev.preventDefault();o.click();}}});
+document.addEventListener("keydown",function(ev){if(typeof uiBlocked==="function"&&uiBlocked())return; /* W-80／W-81：對話框、全螢幕面板或登入畫面蓋著時快捷鍵不作用 */if(ev.key==="Escape")$$("details.pm-more[open]").forEach(function(d){d.removeAttribute("open");});});
 document.addEventListener("click",function(ev){$$("details.pm-more[open]").forEach(function(d){if(!d.contains(ev.target))d.removeAttribute("open");});});
 function ensureButton(){if($("#bProm"))return;var b=document.createElement("button");b.className="btn";b.type="button";b.id="bProm";b.textContent="ePRO 症狀";var u=$("#acctBox")||$("#bUsers");u.parentNode.insertBefore(b,u);
   b.onclick=function(){if(S()&&S().offline){render();return;}$("#main").innerHTML='<section class="sheet report"><p class="desc">讀取 ePRO 中…</p></section>';loadAll().then(function(){return regrantStale();}).then(function(n){return revokeStale().then(function(g){if(g)toast("已收回 "+g+" 位已離開／改角色成員的 ePRO 金鑰");return n;});}).then(function(n){if(n)toast("已自動把 ePRO 金鑰重新授權給 "+n+" 位更新過金鑰的成員");render();},function(e){toast(e.message||x().cErr(e));});};}
@@ -9745,7 +9755,7 @@ return {onSession:onSession,onLock:onLock,loadFromBackup:loadFromBackup,count:fu
   _t:{planImport:planImport,impScan:impScan,impFactId:impFactId,timelineSvg:timelineSvg,toIso:toIso,isoOk:isoOk,parseDates:parseDates,expandDoses:expandDoses,normDrug:normDrug,list:function(){return LIST;},cur:function(){return CD;},sums:function(){return SUMS;},today:today,TL:IRAE_TL,SC:IRAE_SCHEMA}};
 })();
 
-window.__build="2026-12-26 16:46 203917b nas ce2fae·3ae239·6e11f2";
+window.__build="2026-12-26 18:46 a855865 nas ce2fae·3ae239·6e11f2";
 
 /* ---- 寫入失敗的常駐橫幅（2026-10-10，P0）----
    toast 3.4 秒就不見了，不適合用來講「你的變更沒有存上去」。這支讓各模組把那類訊息改走
