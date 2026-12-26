@@ -472,7 +472,7 @@ tr.ir-new td{animation:irflash 2.6s ease-out;} @keyframes irflash{from{backgroun
   <h1>ESCC 病歷摘錄工作台</h1>
   <span class="sp"></span>
   <input id="who" type="hidden"><select id="role" hidden><option value="abstractor">登錄人員</option><option value="physician">醫師</option><option value="auditor">稽核員</option></select>
-  <span class="sync" id="sync"></span><span class="chip" id="chip"></span><span class="buildmark" id="buildmark" title="建置版本（回報問題時請一起提供）">2026-12-26 14:56 cce2ca1 nas ce2fae·3ae239·6e11f2</span><button class="btn" type="button" id="bSwitch" hidden>切換作業</button><button class="btn" type="button" id="bAssign" hidden>分派病人</button><button class="btn" type="button" id="bUsers" hidden>帳號管理</button><button class="btn" type="button" id="bRec" hidden>復原碼</button><button class="btn" type="button" id="bPw">變更密碼</button><button class="btn" type="button" id="bLock">登出</button>
+  <span class="sync" id="sync"></span><span class="chip" id="chip"></span><span class="buildmark" id="buildmark" title="建置版本（回報問題時請一起提供）">2026-12-26 15:50 f71f67a nas ce2fae·3ae239·6e11f2</span><button class="btn" type="button" id="bSwitch" hidden>切換作業</button><button class="btn" type="button" id="bAssign" hidden>分派病人</button><button class="btn" type="button" id="bUsers" hidden>帳號管理</button><button class="btn" type="button" id="bRec" hidden>復原碼</button><button class="btn" type="button" id="bPw">變更密碼</button><button class="btn" type="button" id="bLock">登出</button>
   <div class="menu" id="menu">
     <button class="btn" type="button" id="bMenu" aria-haspopup="true">資料 ▾</button>
     <div class="dd" role="menu">
@@ -1375,6 +1375,17 @@ function completeInst(fm,x){
 $("#bDone").onclick=completeForm;
 /* ---------- W-54 待裁定標記／回報問題（說明見 build_cloud.py） ---------- */
 /* k＝寫進安全紀錄的類別代號（不可有空白、不可改名：每晚統計以它為鍵）；s＝短名；l＝選單上的說明；note＝說明必填；multi＝同一位病人可以有多個未處理的 */
+/* W-78（2026-12-26）：對話框開著的時候，背後的畫面不能操作。
+   原本只有一層半透明遮罩擋滑鼠，鍵盤按 Tab 仍可移到背後的按鈕（下一位、病人清單）再按 Enter 換病人；
+   對話框確認後的程式多半在「確認的那一刻」才讀目前是哪一位病人，於是可能寫到別位病人或把修改紀錄記到別位病人（獨立審閱 12-26）。
+   改法：#modal 有 open 時，把 body 底下其他區塊設成 inert（不能聚焦、不能點、輔助科技也讀不到），關掉時還原。
+   用 MutationObserver 看 #modal 的 class，所以不管是哪一段程式開關對話框都會跟到。舊瀏覽器沒有 inert 就維持原樣。 */
+function modalInertSync(){var m=document.getElementById("modal");if(!m)return;var on=m.classList.contains("open");
+  [].forEach.call(document.body.children,function(el){if(el===m||el.id==="toast"||el.tagName==="SCRIPT"||el.tagName==="STYLE")return;
+    try{if(on){if(!el.inert){el.inert=true;el.setAttribute("data-minert","1");}}else if(el.getAttribute("data-minert")){el.inert=false;el.removeAttribute("data-minert");}}catch(e){}});}
+(function(){var go=function(){var m=document.getElementById("modal");if(!m||typeof MutationObserver==="undefined")return;
+  try{new MutationObserver(modalInertSync).observe(m,{attributes:true,attributeFilter:["class"]});modalInertSync();}catch(e){console.error(e);}};
+  if(document.getElementById("modal"))go();else document.addEventListener("DOMContentLoaded",go);})();
 /* W-69（2026-12-26）：其他原發癌的發生順序——「填的」和「程式依距診斷日數算的」不同的清單。只有主持人（PERM.ocseq）。
    只看這個瀏覽器已載入的紀錄，不另外向伺服器讀；只列研究編號、第幾筆、兩個數字與狀態，不改任何資料。
    主持人 12-26 裁定：已完成、已簽核的不自動改，列出來由主持人決定。 */
@@ -3616,8 +3627,13 @@ var DOCIMPORT=(function(){
       var lines=[],cur=[],cy=null;items.forEach(function(it){if(cy===null||Math.abs(it.y-cy)>2){if(cur.length)lines.push(cur);cur=[];cy=it.y;}cur.push(it);});if(cur.length)lines.push(cur);
       pages.push(lines.map(function(l){l.sort(function(a,b){return a.x-b.x;});var s="",lx=null,prev=null;l.forEach(function(it){if(prev&&prev.s===it.s&&Math.abs(prev.x-it.x)<3)return;if(lx!==null&&it.x-lx>14)s+="   ";s+=it.s;lx=it.x+it.s.length*5;prev=it;});var m=s.match(/^(.{8,}?)\1{1,}(.*)$/);return m?m[1]+(m[2]||""):s;}).join("\n"));});});})(i);
     return chain.then(function(){return pages.join("\n");});});}
-  function pickPdf(fmId){if(!needWho())return;var inp=$("#fDoc");inp.onchange=function(){var f=inp.files&&inp.files[0];if(!f)return;inp.value="";
-    pdfText(f).then(function(t){if(!t.replace(/\s/g,"").length){slog("文件擷取失敗 pdf "+(typeof cur!=="undefined"?cur:"")+" 掃描影像");toast("這個 PDF 是掃描影像，系統讀不到文字。請改貼文字；若原始報告也選不到文字，請按「＋ 新增一筆」照報告手動填寫");return;}var res=fromText(cur,fmId,t,"",f.name,true);if(res)report(res,fmId);}).catch(function(e){toast(e.message||String(e));});};inp.click();}
+  function pickPdf(fmId){if(!needWho())return;var inp=$("#fDoc");inp.onchange=function(){var f=inp.files&&inp.files[0];if(!f)return;inp.value="";var id0=cur; /* W-78：選檔當下的病人；解析完成時若已換病人就不匯入 */
+    pdfText(f).then(function(t){if(!sameCur(id0,"pdf"))return;if(!t.replace(/\s/g,"").length){slog("文件擷取失敗 pdf "+(typeof cur!=="undefined"?cur:"")+" 掃描影像");toast("這個 PDF 是掃描影像，系統讀不到文字。請改貼文字；若原始報告也選不到文字，請按「＋ 新增一筆」照報告手動填寫");return;}var res=fromText(id0,fmId,t,"",f.name,true);if(res)report(res,fmId);}).catch(function(e){toast(e.message||String(e));});};inp.click();}
+  /* W-78（2026-12-26）：讀檔、解析是非同步的（第一次還要下載 PDF 解析程式），這段時間使用者可能已經換到下一位病人。
+     原本在解析完成時才讀「目前的病人」，A 的報告就會寫進 B。改成選檔當下記住病人，完成時不是同一位（或已登出）就不匯入、請她回原病人重選。 */
+  function sameCur(id0,kind){if(id0&&typeof cur!=="undefined"&&cur===id0&&SEC.session())return true;
+    try{slog("文件擷取取消 "+kind+" "+(id0||"")+" 讀檔期間已換病人");}catch(e){}
+    toast("讀檔的時候已經換到別位病人，這個檔案沒有匯入。請回到原來那位病人再選一次");return false;}
   function bar(fmId,area){if(fmId==="pathology_specimen")indexBox(area);if(!SEC.can("docin")||auditMode())return;var d=document.createElement("div");d.className="addrow";
     d.innerHTML='<button class="btn" type="button" data-docpaste="'+fmId+'">貼上'+DOC_NAME[fmId]+'文字 → 新增一筆</button> <button class="btn" type="button" data-docpdf="'+fmId+'">上傳'+DOC_NAME[fmId]+' PDF → 新增一筆</button>';
     area.insertBefore(d,area.firstChild);$("[data-docpaste]",d).onclick=function(){pasteDialog(fmId);};$("[data-docpdf]",d).onclick=function(){pickPdf(fmId);};}
@@ -3765,7 +3781,7 @@ var DOCIMPORT=(function(){
       var nb=0,n=Math.min(u.length,2000),i;for(i=0;i<n;i++)if(u[i]===0||(u[i]<9)||(u[i]>13&&u[i]<32))nb++;
       if(n&&nb/n>0.02&&!(u[0]===0xFF&&u[1]===0xFE)&&!(u[0]===0xFE&&u[1]===0xFF))throw new Error("無法辨識的檔案格式。請改選 .csv／.txt／.pdf，或複製報告文字後貼上");
       var t=decodeFile(buf);if(!t.replace(/\s/g,"").length)throw new Error("檔案內沒有文字");return t;});}
-  function importFile(f){return fileToText(f).then(function(t){var out=pasteAnyText(cur,t,"","檔案匯入");
+  function importFile(f){var id0=cur;return fileToText(f).then(function(t){if(!sameCur(id0,"file"))return null;var out=pasteAnyText(id0,t,"","檔案匯入");
       if(!out&&DOCP.detect(t)==="rt")return null;
       if(!out){var ls=t.split("\n").filter(function(l){return l.trim();}),cm=ls.filter(function(l){return (l.match(/,/g)||[]).length>=3;}).length;
         slog("文件擷取失敗 file "+(typeof cur!=="undefined"?cur:"")+" 認不出種類");toast(ls.length&&cm/ls.length>0.5?"這看起來是逗號分隔的表格；目前只支援醫院系統匯出的報告文字（固定欄寬）":"無法辨識這份檔案是哪一種報告");return null;}
@@ -9718,7 +9734,7 @@ return {onSession:onSession,onLock:onLock,loadFromBackup:loadFromBackup,count:fu
   _t:{planImport:planImport,impScan:impScan,impFactId:impFactId,timelineSvg:timelineSvg,toIso:toIso,isoOk:isoOk,parseDates:parseDates,expandDoses:expandDoses,normDrug:normDrug,list:function(){return LIST;},cur:function(){return CD;},sums:function(){return SUMS;},today:today,TL:IRAE_TL,SC:IRAE_SCHEMA}};
 })();
 
-window.__build="2026-12-26 14:56 cce2ca1 nas ce2fae·3ae239·6e11f2";
+window.__build="2026-12-26 15:50 f71f67a nas ce2fae·3ae239·6e11f2";
 
 /* ---- 寫入失敗的常駐橫幅（2026-10-10，P0）----
    toast 3.4 秒就不見了，不適合用來講「你的變更沒有存上去」。這支讓各模組把那類訊息改走
