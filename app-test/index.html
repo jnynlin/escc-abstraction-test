@@ -473,7 +473,7 @@ tr.ir-new td{animation:irflash 2.6s ease-out;} @keyframes irflash{from{backgroun
   <h1>ESCC 病歷摘錄工作台</h1>
   <span class="sp"></span>
   <input id="who" type="hidden"><select id="role" hidden><option value="abstractor">登錄人員</option><option value="physician">醫師</option><option value="auditor">稽核員</option></select>
-  <span class="sync" id="sync"></span><span class="chip" id="chip"></span><span class="buildmark" id="buildmark" title="建置版本（回報問題時請一起提供）">2026-12-26 21:55 2eb7483 nas ca6dde·3ae239·6e11f2</span><button class="btn" type="button" id="bSwitch" hidden>切換作業</button><button class="btn" type="button" id="bAssign" hidden>分派病人</button><button class="btn" type="button" id="bUsers" hidden>帳號管理</button><button class="btn" type="button" id="bRec" hidden>復原碼</button><button class="btn" type="button" id="bPw">變更密碼</button><button class="btn" type="button" id="bLock">登出</button>
+  <span class="sync" id="sync"></span><span class="chip" id="chip"></span><span class="buildmark" id="buildmark" title="建置版本（回報問題時請一起提供）">2026-12-26 22:32 f1565b8 nas ca6dde·3ae239·6e11f2</span><button class="btn" type="button" id="bSwitch" hidden>切換作業</button><button class="btn" type="button" id="bAssign" hidden>分派病人</button><button class="btn" type="button" id="bUsers" hidden>帳號管理</button><button class="btn" type="button" id="bRec" hidden>復原碼</button><button class="btn" type="button" id="bPw">變更密碼</button><button class="btn" type="button" id="bLock">登出</button>
   <div class="menu" id="menu">
     <button class="btn" type="button" id="bMenu" aria-haspopup="true">資料 ▾</button>
     <div class="dd" role="menu">
@@ -2047,10 +2047,10 @@ var SEC=(function(){
     .then(function(st){if(!STUDIES.some(function(z){return z.sid===st.sid;})){STUDIES=STUDIES.concat([st]).sort(byMode);}var sw=$("#bSwitch");if(sw&&SESSION&&!SESSION.offline)sw.hidden=STUDIES.length<2;if(SESSION)secLog("建立 irAE 登錄空間 "+st.sid);return st;});}
   function switchSpace(){if(!SESSION||SESSION.offline||!CHOOSER_USER||STUDIES.length<2)return Promise.resolve();
     var u=CHOOSER_USER,p=PROFILE;try{tick();}catch(e){}
-    /* W-84：核准成員、匯入、備份、收件這類多步驟的動作還沒做完時不切換（否則會停在半途） */
-    if(OPS>0){toast("還有動作正在進行（核准成員、匯入、備份或收件），請等畫面顯示完成後再切換作業");return Promise.resolve();}
     /* W-82：沒有網路時不等 10 秒，直接說明（否則每試一次就多兩筆安全紀錄，而且一定卡住） */
     if(typeof navigator!=="undefined"&&navigator.onLine===false){toast("目前沒有網路，資料還沒辦法送到雲端，先不切換作業。恢復連線後再試；要離開請按「鎖定」");return Promise.resolve();}
+    /* W-84／W-86：核准成員、匯入、備份、收件這類多步驟的動作還沒做完時不切換（否則會停在半途）。離線的檢查排在前面：離線時這些動作永遠做不完，要說的是「沒有網路」。 */
+    if(OPS>0){toast(OPS_MSG);return Promise.resolve();}
     secLog("切換作業");toast("正在把資料送到雲端，請稍候…");
     RETURN_TO={sid:SESSION.sid,name:SESSION.studyName};
     /* W-80（2026-12-26，獨立審閱）：切換作業原本最多等 10 秒就繼續，等待期間畫面還能操作。
@@ -2061,6 +2061,8 @@ var SEC=(function(){
       uiFreeze(false);
       if(g0!==sessionGen||!SESSION){RETURN_TO=null;return;}   /* 等待期間已被鎖定或登出 */
       if(stalled){RETURN_TO=null;toast("還有資料沒有送到雲端（網路可能不穩），這次先不切換作業。請等同步完成再試一次");secLog("切換作業取消：寫入尚未送達");return;}
+      /* W-86：等待的這幾秒裡可能才有動作開始（例如剛進問卷空間，背景才開始讀收件匣），所以等完再查一次 */
+      if(OPS>0){RETURN_TO=null;toast(OPS_MSG);return;}
       /* W-82／W-84：「送達」不等於「存成功」。被伺服器拒絕（別處已改過）或單筆過大的病人存不進去，而且之後也補存不了；
          切換作業或鎖定都會放棄那些修改。W-82 的提示叫人「處理完再試、不行就鎖定」——照做會直接丟資料（獨立審閱）。
          改成說實話，讓她自己決定：先不切換（去抄下要保留的內容），或放棄那些修改並切換。 */
@@ -2068,7 +2070,7 @@ var SEC=(function(){
       var go=function(){
       closePanels();ASG.sel={};
         if(typeof PROM!=="undefined")PROM.onLock();if(typeof IRAE!=="undefined")IRAE.onLock();DB=emptyDB();DEKS={};DOCS={};USERS={};MEMBERS={};GLOBAL=null;SESSION=null;cur=null;STATE={};trainBar();
-        sessionGen++;pendingW=0;globalFail=false;conflicts={};big={};warned={};if(window.failBarHide)window.failBarHide();
+        sessionGen++;pendingW=0;OPS=0;globalFail=false;conflicts={};big={};warned={};if(window.failBarHide)window.failBarHide();   /* W-86：計數歸零——世代一變，舊動作結束時不會再扣，留著就永遠卡住 */
         $("#main").innerHTML="";$("#dock").hidden=true;$("#list").innerHTML="";var bb=$("#bkbar");if(bb)bb.hidden=true;$("#auth").hidden=false;err("");
         /* 重新讀一次自己的帳號文件：登入後才被主持人加進別的空間的人，切換作業時才看得到（舊版會沿用登入當下的 profile） */
         /* H-12：切換作業時才發現帳號已被停用（或改回待核准）：原本沿用登入當下的資料繼續進入，現在直接登出 */
@@ -2076,9 +2078,15 @@ var SEC=(function(){
           if(p2.role==="pending"||p2.role==="disabled"){secLog("切換作業時帳號已"+(p2.role==="disabled"?"停用":"改為待核准")+"，登出");return AUTH.signOut().catch(function(){}).then(function(){wipe();err(p2.role==="disabled"?"此帳號已停用，請聯絡主持人":"此帳號正在等待主持人核准");});}
           PROFILE=p2;return start(u,p2);},function(){return start(u,p);});};
       if(pendingW>0&&!nc&&!nb){RETURN_TO=null;toast("還有資料正在存到雲端，請等右上角顯示已同步再切換作業");secLog("切換作業取消：仍有寫入進行中");return;}
-      if(nc||nb){secLog("切換作業：有 "+(nc+nb)+" 位病人的修改存不進雲端，詢問是否放棄");
-        return dialog({title:"有 "+(nc+nb)+" 位病人的修改存不進雲端",msg:"原因是別處已經改過同一位病人，或單筆資料過大（見畫面上方的紅色提醒）。這些修改之後也補存不了；切換作業或鎖定都會放棄它們。要保留的內容請先抄下來，回來重新登入後再補登。",ok:"放棄這些修改並切換",no:"先不切換"})
-          .then(function(v){if(g0!==sessionGen||!SESSION){RETURN_TO=null;return;}if(!v){RETURN_TO=null;secLog("切換作業取消：保留未存的修改");return;}secLog("切換作業：放棄未存的修改");return go();});}
+      /* W-86（W-84 的獨立審閱）：兩種情況要分開說。
+         conflicts＝這位病人的寫入失敗（多半是別處已改過同一位病人）：這次登入之內不會再存，切換或鎖定就放棄。
+         big＝單筆資料過大：把內容減少之後仍然存得進去（writePatient 會自動重試），不能說「補存不了」，也不該鼓勵放棄。
+         預設按鈕是「先不切換」（對話框沒有輸入欄位時焦點在確定鈕，按 Enter 不能是放棄資料的那一個）。 */
+      if(nc||nb){var ids={};Object.keys(conflicts).forEach(function(k){ids[k]=1;});Object.keys(big).forEach(function(k){ids[k]=1;});var nn=Object.keys(ids).length;
+        var why=(nc?"有 "+nc+" 位是寫入失敗（多半是別處已經改過同一位病人）：這次登入之內不會再存進去，切換作業或鎖定都會放棄這些修改。":"")+
+                (nb?"有 "+nb+" 位是單筆資料過大：照畫面上方紅色提醒把內容減少後，仍然存得進去；現在切換會放棄還沒存的部分。":"");
+        return dialog({title:"有 "+nn+" 位病人的修改還沒有存進雲端",msg:why+"要保留的內容請先抄下來。建議先不切換。",ok:"先不切換",no:"放棄這些修改並切換"})
+          .then(function(v){if(g0!==sessionGen||!SESSION){RETURN_TO=null;return;}if(v){RETURN_TO=null;return;}secLog("切換作業：放棄 "+nn+" 位病人未存的修改");return go();});}
       return go();});}
   function enter(u,p,st){RETURN_TO=null;CHOOSER_CANCEL=null;
     try{if(window.history&&history.state&&history.state.chooser)history.replaceState({},"");}catch(e){}
@@ -2108,7 +2116,7 @@ var SEC=(function(){
   function sessGuard(){var g0=sessionGen;return function(v){if(g0!==sessionGen||!SESSION)throw new Error(GONE_MSG);return v;};}
   /* W-84（2026-12-26，W-82 的獨立審閱）：世代檢查只能讓動作「停下來」，停在半途一樣麻煩（成員加了但金鑰沒授權、受試者建了但內容沒寫）。
      所以多步驟的動作進行中，就不讓切換作業。busyOp(p) 記「有幾個動作還沒做完」；做完或失敗都會減回去；鎖定時歸零。 */
-  var OPS=0;
+  var OPS=0,OPS_MSG="還有動作正在進行（核准成員、匯入、備份或收件），請等它做完再切換作業。等了很久還是這樣，請按「鎖定」後重新登入";
   function busyOp(p){var g0=sessionGen;OPS++;var dn=function(){if(g0===sessionGen)OPS=Math.max(0,OPS-1);};
     return Promise.resolve(p).then(function(v){dn();return v;},function(e){dn();throw e;});}
   function wipe(){if(typeof PROM!=="undefined")PROM.onLock();if(typeof IRAE!=="undefined")IRAE.onLock();
@@ -8404,11 +8412,12 @@ function openCt(m){return x().aesDec(PK.key,{iv:m.iv,ct:m.ct}).then(function(u){
 function sortOrder(){ORDER=Object.keys(RECS).sort(function(a,b){return (RECS[b].body.filledAt||0)-(RECS[a].body.filledAt||0);});}
 function prevBody(pid,before,exceptId){var best=null;ORDER.forEach(function(id){var r=RECS[id];if(id===exceptId||r.body.pid!==pid)return;if((r.body.filledAt||0)>=before)return;
   if(!best||(r.body.filledAt||0)>(best.filledAt||0))best=r.body;});return best;}
-function loadAll(progress){RECS={};ORDER=[];LOADED=false;return openKey().then(function(){return x().col("prom").get();}).then(function(qs){var docs=qs.docs,miss=0,done=0;
+function loadAll(progress){RECS={};ORDER=[];LOADED=false;var ckL=x().guard();   /* W-86：載入途中換了登入狀態或空間，晚到的訊息不留給下一位 */
+  return openKey().then(function(){return x().col("prom").get();}).then(function(qs){var docs=qs.docs,miss=0,done=0;
   return Promise.all(docs.map(function(d){var m=d.data();return openCt(m).then(function(b){RECS[d.id]={id:d.id,meta:m,body:b};},function(){miss++;}).then(function(){done++;if(progress)progress(done,docs.length);});}))
     .then(function(){sortOrder();LOADED=true;return {n:ORDER.length,miss:miss,fromCache:!!(qs.metadata&&qs.metadata.fromCache)};});})
   /* 送達了但沒人看＝本計畫要解的失效。所以載入時自動收件（冪等），按鈕留作重試；主持人另外清 30 天前已收件的收件匣 */
-  .then(function(r){if(S()&&S().offline)return r;return consumeInbox().then(function(c){LASTC=c;if(c.n)NOTES.push("讀進 "+c.n+" 份病人手機送來的紀錄");if(c.errors.length)NOTES.push(c.errors.length+" 份病人送來的沒讀進來，請按「重新讀取」；還不行請找主持人");r.consumed=c.n;return x().isAdmin()?purgeInbox().then(function(p){r.purged=p.purged;if(p.stale)NOTES.push("⚠ 有 "+p.stale+" 份病人送來的超過 "+INBOX_WARN_DAYS+" 天還沒讀進來，請找主持人檢查");return r;}):r;},function(e){NOTES.push("病人送來的紀錄讀取失敗："+(e&&e.message||e));return r;});});}
+  .then(function(r){if(S()&&S().offline)return r;return consumeInbox().then(function(c){try{ckL();}catch(g){return r;}LASTC=c;if(c.n)NOTES.push("讀進 "+c.n+" 份病人手機送來的紀錄");if(c.errors.length)NOTES.push(c.errors.length+" 份病人送來的沒讀進來，請按「重新讀取」；還不行請找主持人");r.consumed=c.n;return x().isAdmin()?purgeInbox().then(function(p){r.purged=p.purged;if(p.stale)NOTES.push("⚠ 有 "+p.stale+" 份病人送來的超過 "+INBOX_WARN_DAYS+" 天還沒讀進來，請找主持人檢查");return r;}):r;},function(e){try{ckL();}catch(g){return r;}NOTES.push("病人送來的紀錄讀取失敗："+(e&&e.message||e));return r;});});}
 function lastConsume(){return LASTC;}
 /* 收件匣清理：只刪「已收件且超過 30 天」；未收件的不論多舊都不刪，只警告 */
 function purgeInbox(){if(!x().isAdmin())return Promise.resolve({purged:0,stale:0});var now=Date.now(),purged=0,stale=0;
@@ -9801,7 +9810,7 @@ return {onSession:onSession,onLock:onLock,loadFromBackup:loadFromBackup,count:fu
   _t:{planImport:planImport,impScan:impScan,impFactId:impFactId,timelineSvg:timelineSvg,toIso:toIso,isoOk:isoOk,parseDates:parseDates,expandDoses:expandDoses,normDrug:normDrug,list:function(){return LIST;},cur:function(){return CD;},sums:function(){return SUMS;},today:today,TL:IRAE_TL,SC:IRAE_SCHEMA}};
 })();
 
-window.__build="2026-12-26 21:55 2eb7483 nas ca6dde·3ae239·6e11f2";
+window.__build="2026-12-26 22:32 f1565b8 nas ca6dde·3ae239·6e11f2";
 
 /* ---- 寫入失敗的常駐橫幅（2026-10-10，P0）----
    toast 3.4 秒就不見了，不適合用來講「你的變更沒有存上去」。這支讓各模組把那類訊息改走
