@@ -473,7 +473,7 @@ tr.ir-new td{animation:irflash 2.6s ease-out;} @keyframes irflash{from{backgroun
   <h1>ESCC 病歷摘錄工作台</h1>
   <span class="sp"></span>
   <input id="who" type="hidden"><select id="role" hidden><option value="abstractor">登錄人員</option><option value="physician">醫師</option><option value="auditor">稽核員</option></select>
-  <span class="sync" id="sync"></span><span class="chip" id="chip"></span><span class="buildmark" id="buildmark" title="建置版本（回報問題時請一起提供）">2026-12-27 13:39 8eb3a3c nas ca6dde·3ae239·6e11f2</span><button class="btn" type="button" id="bSwitch" hidden>切換作業</button><button class="btn" type="button" id="bAssign" hidden>分派病人</button><button class="btn" type="button" id="bUsers" hidden>帳號管理</button><button class="btn" type="button" id="bRec" hidden>復原碼</button><button class="btn" type="button" id="bPw">變更密碼</button><button class="btn" type="button" id="bLock">登出</button>
+  <span class="sync" id="sync"></span><span class="chip" id="chip"></span><span class="buildmark" id="buildmark" title="建置版本（回報問題時請一起提供）">2026-12-27 14:36 e377b92 nas ca6dde·3ae239·6e11f2</span><button class="btn" type="button" id="bSwitch" hidden>切換作業</button><button class="btn" type="button" id="bAssign" hidden>分派病人</button><button class="btn" type="button" id="bUsers" hidden>帳號管理</button><button class="btn" type="button" id="bRec" hidden>復原碼</button><button class="btn" type="button" id="bPw">變更密碼</button><button class="btn" type="button" id="bLock">登出</button>
   <div class="menu" id="menu">
     <button class="btn" type="button" id="bMenu" aria-haspopup="true">資料 ▾</button>
     <div class="dd" role="menu">
@@ -2050,7 +2050,7 @@ var SEC=(function(){
   function switchSpace(){if(!SESSION||SESSION.offline||!CHOOSER_USER||STUDIES.length<2)return Promise.resolve();
     var u=CHOOSER_USER,p=PROFILE;try{tick();}catch(e){}
     /* W-82：沒有網路時不等 10 秒，直接說明（否則每試一次就多兩筆安全紀錄，而且一定卡住） */
-    if(typeof navigator!=="undefined"&&navigator.onLine===false){toast("目前沒有網路，資料還沒辦法送到雲端，先不切換作業。恢復連線後再試；要離開請按「登出」");return Promise.resolve();}
+    if(typeof navigator!=="undefined"&&navigator.onLine===false){toast("目前沒有網路，資料還沒辦法送到雲端，先不切換作業。恢復連線後再試一次");   /* W-91：不再加「要離開請按登出」——同時在畫面上的等待條寫的是「請先不要關閉這一頁或登出」 */return Promise.resolve();}
     /* W-84／W-86：核准成員、匯入、備份、收件這類多步驟的動作還沒做完時不切換（否則會停在半途）。離線的檢查排在前面：離線時這些動作永遠做不完，要說的是「沒有網路」。 */
     if(OPS>0){opsTell();return Promise.resolve();}
     secLog("切換作業");toast("正在把資料送到雲端，請稍候…");
@@ -2109,8 +2109,10 @@ var SEC=(function(){
       /* W-90（W-89 的獨立審閱）：載入失敗也算一次登入狀態的結束。原本這裡只把 SESSION 清掉——世代沒有前進、問卷模組也沒有收尾，
          個管師載入失敗後問卷金鑰還留在記憶體；同一個分頁換主持人登入、還沒開問卷就核准成員時，會拿上一個空間的金鑰名單去寫。 */
       sessionGen++;OPS=0;try{if(typeof PROM!=="undefined")PROM.onLock();}catch(x1){}try{if(typeof IRAE!=="undefined")IRAE.onLock();}catch(x2){}
+      /* W-91（W-90 的獨立審閱）：收尾比照切換作業——失敗前已經解開的病人資料、成員名單、稽核金鑰、計數與橫幅都不留給下一次登入。 */
+      DB=emptyDB();DEKS={};DOCS={};USERS={};MEMBERS={};GLOBAL=null;cur=null;STATE={};pendingW=0;globalFail=false;conflicts={};big={};warned={};try{if(window.failBarHide)window.failBarHide();}catch(x3){}
       $("#aSub").textContent="讀取資料失敗";$("#aBody").innerHTML='<p class="adesc">'+esc(cErr(e))+'</p><p><button class="btn" type="button" id="aBack">回到登入畫面</button></p>';
-      $("#aBack").onclick=function(){AUTH.signOut().then(showLogin);};throw e;}).then(function(r){loading=false;secLog("登入");flushPendingLogs();applySession();
+      $("#aBack").onclick=function(){AUTH.signOut().catch(function(){}).then(function(){wipe();showLogin();});};throw e;})   /* W-91：回登入畫面時把私鑰、密碼、帳號資料一併清掉（原本只登出） */.then(function(r){loading=false;secLog("登入");flushPendingLogs();applySession();
       if(r.globalFail&&window.failBar)window.failBar("稽核抽樣名單讀不到（可能是金鑰沒有授權給這個帳號）。為了不蓋掉原本的名單，這次登入期間抽樣名單的變更不會存到雲端；其他資料照常儲存。");
       expiryNotice();
       if(isAdmin()&&!PROFILE.recPriv)toast("您尚未建立復原碼。請按右上角「建立復原碼」；否則忘記密碼時，資料將無法復原");
@@ -8461,11 +8463,12 @@ function loadFromBackup(B){RECS={};ORDER=[];LOADED=false;var pk=B.meta&&B.meta.p
 function qrSvg(text,cell){if(typeof qrcode!=="function")return "";try{var q=qrcode(0,"M");q.addData(text);q.make();return q.createSvgTag({cellSize:cell||6,margin:4,scalable:true});}catch(e){return "";}}
 function create(b,source){var id=b.pid+"_"+b.visit;if(!b.pid)return Promise.reject(new Error("缺研究編號"));if(RECS[id])return Promise.reject(new Error("這筆已存在："+id));
   var en=enrich(b,prevBody(b.pid,b.filledAt));
-  return seal(b).then(function(o){var T=x().TS(),data={pid:b.pid,visit:b.visit,filledAt:b.filledAt,source:source||"staff",triage:en.triage.level,closed:false,panelV:b.panelV,ctcaeV:b.ctcaeV,
+  /* W-91：紀錄的建立、儲存、刪除與發連結也套 sessOp——計入進行中（做完才能切換作業），寫入前後核對登入狀態（不把 A 空間的東西寫進 B）。 */
+  return sessOp(function(ck){return seal(b).then(function(o){ck();var T=x().TS(),data={pid:b.pid,visit:b.visit,filledAt:b.filledAt,source:source||"staff",triage:en.triage.level,closed:false,panelV:b.panelV,ctcaeV:b.ctcaeV,
       iv:o.iv,ct:o.ct,ver:1,createdAt:T,createdBy:meUid(),updatedAt:T,updatedBy:meUid()};
-    return x().col("prom").doc(id).set(data).then(function(){RECS[id]={id:id,meta:Object.assign({},data),body:b};sortOrder();return id;});});}
-function save(r,extra){return seal(r.body).then(function(o){var ver=(r.meta.ver||1)+1,data=Object.assign({iv:o.iv,ct:o.ct,ver:ver,updatedAt:x().TS(),updatedBy:meUid()},extra||{});
-  var ref=x().col("prom").doc(r.id);return ref.update(data).then(function(){Object.assign(r.meta,data,{ver:ver});return ref.collection("log").add({uid:meUid(),at:x().TS(),ver:ver}).catch(function(){});});});}
+    return x().col("prom").doc(id).set(data).then(function(){ck();RECS[id]={id:id,meta:Object.assign({},data),body:b};sortOrder();return id;});});});}
+function save(r,extra){return sessOp(function(ck){return seal(r.body).then(function(o){ck();var ver=(r.meta.ver||1)+1,data=Object.assign({iv:o.iv,ct:o.ct,ver:ver,updatedAt:x().TS(),updatedBy:meUid()},extra||{});
+  var ref=x().col("prom").doc(r.id);return ref.update(data).then(function(){ck();Object.assign(r.meta,data,{ver:ver});return ref.collection("log").add({uid:meUid(),at:x().TS(),ver:ver}).catch(function(){});});});});}
 /* 初審／結案寫入失敗時給人看的話（2026-10-10 多角色同時操作壓力測試抓到：原本是
    toast(e.message||cErr(e))，e.message 是原始的規則錯誤，醫師會看到
    「PERMISSION_DENIED: evaluation error at L144:26 for 'update' ...」這種東西）。
@@ -8502,7 +8505,7 @@ function confirm(id,grades,plan){var r=RECS[id];if(!r)return Promise.reject(new 
   return save(r,{closed:true,closedAt:x().TS(),closedBy:meUid()}).then(function(){SEC.secLog("ePRO 確認結案 "+id);},function(e){r.body=old;throw e;});}
 function reopen(id){var r=RECS[id];if(!r)return Promise.reject(new Error("找不到紀錄"));if(!x().isAdmin())return Promise.reject(new Error("只有主持人可以重開"));
   return save(r,{closed:false}).then(function(){SEC.secLog("ePRO 重開 "+id);});}
-function remove(id){if(!x().isAdmin())return Promise.reject(new Error("只有主持人可以刪除"));return x().col("prom").doc(id).delete().then(function(){delete RECS[id];if(SEL===id)SEL=null;sortOrder();SEC.secLog("刪除 ePRO 紀錄 "+id);});}
+function remove(id){if(!x().isAdmin())return Promise.reject(new Error("只有主持人可以刪除"));return sessOp(function(ck){return x().col("prom").doc(id).delete().then(function(){ck();delete RECS[id];if(SEL===id)SEL=null;sortOrder();SEC.secLog("刪除 ePRO 紀錄 "+id);});});}
 
 
 /* ---------- 門診代號（P10，2026-10-03）：病人不一定有研究編號 ----------
@@ -8553,12 +8556,12 @@ function issueToken(o){var pid=String(o.pid||"").trim();if(quotaLimited())o=Obje
   var kind=o.kind==="visit"?"visit":"standing",days=o.days||(kind==="visit"?7:400),tid=b64rand(22);
   /* v4(2026-10-01)：治療前體重沒填時，從工作台病人紀錄 core_abstraction.base_weight_kg 帶入（主持人有載入病歷時） */
   if(!(parseFloat(o.baselineKg)>0)&&typeof DB!=="undefined"&&DB.rec&&DB.rec[pid]&&DB.rec[pid].core_abstraction){var bw=parseFloat(DB.rec[pid].core_abstraction.base_weight_kg);if(bw>20&&bw<250)o.baselineKg=bw;}
-  return recipients().then(function(pubs){var salt=b64rand(12);var f2p=o.birth4?sha256b64(salt+"|"+String(o.birth4).replace(/\D/g,"")).then(function(h){return {salt:salt,hash:h};}):Promise.resolve(null);
-    return f2p.then(function(f2){var data={pid:pid,kind:kind,treatments:(o.treatments||[]).slice(),expires:firebase.firestore.Timestamp.fromMillis(Date.now()+days*86400e3),revoked:false,uses:0,issuedBy:meUid(),issuedAt:x().TS(),recipients:pubs};
+  return sessOp(function(ck){return recipients().then(function(pubs){ck();var salt=b64rand(12);var f2p=o.birth4?sha256b64(salt+"|"+String(o.birth4).replace(/\D/g,"")).then(function(h){return {salt:salt,hash:h};}):Promise.resolve(null);
+    return f2p.then(function(f2){ck();var data={pid:pid,kind:kind,treatments:(o.treatments||[]).slice(),expires:firebase.firestore.Timestamp.fromMillis(Date.now()+days*86400e3),revoked:false,uses:0,issuedBy:meUid(),issuedAt:x().TS(),recipients:pubs};
       if(f2)data.f2=f2;if(o.label)data.label=String(o.label).slice(0,60);var bk=parseFloat(o.baselineKg);if(bk>20&&bk<250)data.baselineKg=bk;  /* 治療前體重：Weight loss 與體重紅旗的基準，病人端不問 */
-      var write=quotaLimited()?quotaUsed().then(function(n){if(n>=PQ_MAX)throw new Error("練習空間每人最多 "+PQ_MAX+" 張連結，已經用完；需要更多請找老師");
+      var write=quotaLimited()?quotaUsed().then(function(n){ck();if(n>=PQ_MAX)throw new Error("練習空間每人最多 "+PQ_MAX+" 張連結，已經用完；需要更多請找老師");
         var tref=x().col("tokens").doc(tid),b=tref.firestore.batch();b.set(tref,data);b.set(quotaRef(),{n:n+1,at:x().TS()});return b.commit();}):x().col("tokens").doc(tid).set(data);
-      return write.then(function(){SEC.secLog("發 ePRO 權杖 "+kind+" "+pid);return {tid:tid,pid:pid,kind:kind,expiresMs:data.expires.toMillis(),link:(o.base||"")+"?s="+encodeURIComponent(S().sid)+"&t="+encodeURIComponent(tid)};});});});}
+      return write.then(function(){ck();SEC.secLog("發 ePRO 權杖 "+kind+" "+pid);return {tid:tid,pid:pid,kind:kind,expiresMs:data.expires.toMillis(),link:(o.base||"")+"?s="+encodeURIComponent(S().sid)+"&t="+encodeURIComponent(tid)};});});});});}
 function revokeToken(tid){return x().col("tokens").doc(tid).update({revoked:true,revokedBy:meUid(),revokedAt:x().TS()}).then(function(){SEC.secLog("撤銷 ePRO 權杖 "+tid);});}
 function listTokens(){return x().col("tokens").get().then(function(qs){var out=[];qs.forEach(function(d){var v=d.data();out.push({tid:d.id,pid:v.pid,kind:v.kind,revoked:!!v.revoked,uses:v.uses||0,expiresMs:v.expires&&v.expires.toMillis?v.expires.toMillis():0,issuedMs:v.issuedAt&&v.issuedAt.toMillis?v.issuedAt.toMillis():0,label:v.label||"",issuedBy:v.issuedBy});});return out;});}
 
@@ -9838,7 +9841,7 @@ return {onSession:onSession,onLock:onLock,loadFromBackup:loadFromBackup,count:fu
   _t:{planImport:planImport,impScan:impScan,impFactId:impFactId,timelineSvg:timelineSvg,toIso:toIso,isoOk:isoOk,parseDates:parseDates,expandDoses:expandDoses,normDrug:normDrug,list:function(){return LIST;},cur:function(){return CD;},sums:function(){return SUMS;},today:today,TL:IRAE_TL,SC:IRAE_SCHEMA}};
 })();
 
-window.__build="2026-12-27 13:39 8eb3a3c nas ca6dde·3ae239·6e11f2";
+window.__build="2026-12-27 14:36 e377b92 nas ca6dde·3ae239·6e11f2";
 
 /* ---- 寫入失敗的常駐橫幅（2026-10-10，P0）----
    toast 3.4 秒就不見了，不適合用來講「你的變更沒有存上去」。這支讓各模組把那類訊息改走
